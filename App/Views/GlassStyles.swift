@@ -60,9 +60,9 @@ extension View {
     }
 
     /// Glass content block (list, info lines).
-    func glassBlock() -> some View {
+    func glassBlock(verticalPadding: CGFloat = 8) -> some View {
         self
-            .padding(.vertical, 8)
+            .padding(.vertical, verticalPadding)
             .padding(.horizontal, 12)
             .frame(width: Metrics.contentWidth)
             .glassEffect(.regular, in: .rect(cornerRadius: Metrics.blockRadius))

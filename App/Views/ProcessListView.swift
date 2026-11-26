@@ -14,18 +14,20 @@ struct ProcessListView: View {
         }
     }
 
+    static let maximumRows = 6
+
     let apps: [AppUsage]
+    /// Fewer rows while the panel lists simulators, so it keeps its height.
+    var rowCount = maximumRows
     var openProcesses: (@MainActor () -> Void)?
     @State private var sort: Sort = .cpu
-
-    private static let rowCount = 6
 
     private var top: [AppUsage] {
         let sorted = switch sort {
         case .cpu: apps.sorted { $0.cpu > $1.cpu }
         case .memory: apps.sorted { $0.memory > $1.memory }
         }
-        return Array(sorted.prefix(Self.rowCount))
+        return Array(sorted.prefix(rowCount))
     }
 
     var body: some View {

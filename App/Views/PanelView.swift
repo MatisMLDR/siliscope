@@ -5,12 +5,19 @@ struct PanelView: View {
     var openProcesses: @MainActor () -> Void = {}
 
     var body: some View {
+        let simulators = monitor.simulators ?? []
         GlassEffectContainer(spacing: Metrics.spacing) {
             VStack(spacing: Metrics.spacing) {
                 HeaderBar(monitor: monitor, openProcesses: openProcesses)
                 tiles
                 statusBanner
-                ProcessListView(apps: monitor.apps, openProcesses: openProcesses)
+                if !simulators.isEmpty {
+                    SimulatorListView(simulators: simulators, monitor: monitor, openProcesses: openProcesses)
+                }
+                // One app less per simulator row: the panel keeps its height (PanelLayoutChecks).
+                ProcessListView(apps: monitor.apps,
+                                rowCount: ProcessListView.maximumRows - SimulatorListView.rowCount(for: simulators.count),
+                                openProcesses: openProcesses)
                 MacLoadView(monitor: monitor)
             }
         }
@@ -139,11 +146,7 @@ struct PanelView: View {
         if monitor.cpu.total >= 0.85 {
             return String(localized: "Processor under heavy load")
         }
-        // A forgotten simulator holds several GB of RAM for days.
-        if let simulators = monitor.simulators, !simulators.isEmpty {
-            let memory = Fmt.bytes(simulators.reduce(0) { $0 + $1.memory })
-            return String(localized: "\(simulators.count) simulators running · \(memory)")
-        }
+        // Running simulators have their own list under this line.
         return String(localized: "No app is hogging resources")
     }
 

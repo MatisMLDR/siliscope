@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 /// Standalone check: simulator identity, Metal host attribution, real reading.
@@ -35,6 +36,18 @@ struct SimulatorChecks {
         precondition(SimulatorSampler.installedAppName(path: "/Library/Developer/CoreSimulator/Volumes/iOS/RuntimeRoot/Applications/Spotlight.app/Spotlight") == nil,
                      "iOS system apps are ignored")
         print("OK: identity, iOS version, Metal hosts and installed apps.")
+
+        let symbols = [("iPhone 18 Pro", "iOS 27.0", "iphone"), ("iPad Air 13-inch (M4)", "iOS 27.0", "ipad"),
+                       ("Apple Watch Ultra 3", "watchOS 13.0", "applewatch"), ("Apple TV 4K", "tvOS 27.0", "appletv"),
+                       ("Apple Vision Pro", "xrOS 27.0", "visionpro"), ("Apple Vision Pro", "visionOS 27.0", "visionpro")]
+        for (name, runtime, expected) in symbols {
+            let device = SimulatorUsage(id: udid, name: name, runtime: runtime, deviceSetPath: devices, bootedAt: nil)
+            precondition(device.symbol == expected, "\(name) [\(runtime)] → \(device.symbol), expected \(expected)")
+            precondition(NSImage(systemSymbolName: expected, accessibilityDescription: nil) != nil, "SF Symbol \(expected) exists")
+        }
+        precondition(SimulatorUsage(id: udid, name: "Simulator 0B5E6C1A", runtime: nil, deviceSetPath: devices, bootedAt: nil).symbol == "iphone",
+                     "Unreadable device.plist: generic iPhone")
+        print("OK: device symbols.")
 
         let tools = "/Library/Developer/CommandLineTools"
         let xcode = "/Applications/Xcode.app/Contents/Developer"

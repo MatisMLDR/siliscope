@@ -31,9 +31,13 @@ struct PanelLayoutChecks {
 
         let panel = fittingSize(PanelView(monitor: monitor))
         precondition(abs(panel.width - Metrics.panelWidth) < 0.1, "The panel keeps its width")
-        // Height with a full list, even if the real reading found fewer than 6 apps.
-        let currentList = fittingSize(ProcessListView(apps: monitor.apps)).height
-        let fullHeight = panel.height - currentList + sixApps
+        // Height with a full list and no simulator, whatever the real reading found.
+        let realSimulators = monitor.simulators ?? []
+        let realRows = ProcessListView.maximumRows - SimulatorListView.rowCount(for: realSimulators.count)
+        let currentList = fittingSize(ProcessListView(apps: monitor.apps, rowCount: realRows)).height
+        let realBlock = realSimulators.isEmpty ? 0
+            : fittingSize(SimulatorListView(simulators: realSimulators, monitor: monitor)).height + Metrics.spacing
+        let fullHeight = panel.height - currentList - realBlock + sixApps
         precondition(fullHeight <= maximumHeight,
                      "The panel must fit without scrolling: \(fullHeight) pt > \(maximumHeight) pt")
         print("OK: panel \(panel.width) × \(fullHeight) pt with 6 apps (max \(maximumHeight) pt), list capped at 6, loading \(emptyList) pt ≤ \(sixApps) pt.")
@@ -49,6 +53,28 @@ struct PanelLayoutChecks {
         precondition(fullHeight + extraRow <= maximumHeight,
                      "Panel with three core groups too tall: \(fullHeight + extraRow) pt > \(maximumHeight) pt")
         print("OK: three core groups (M6), \(fullHeight + extraRow) pt ≤ \(maximumHeight) pt.")
+
+        // Running simulators: their block takes the place of as many app rows, so the panel still fits.
+        let fakeSimulators = (0..<5).map { index in
+            SimulatorUsage(id: "SIM\(index)", name: "iPhone 17 Pro Max \(index)", runtime: "iOS 27.0",
+                           deviceSetPath: "/tmp", bootedAt: nil, memory: UInt64(index + 2) << 30)
+        }
+        var blockHeights: [CGFloat] = []
+        var tallest: CGFloat = 0
+        for count in 1...fakeSimulators.count {
+            let block = fittingSize(SimulatorListView(simulators: Array(fakeSimulators.prefix(count)), monitor: monitor))
+            precondition(abs(block.width - Metrics.contentWidth) < 0.1, "The simulator block keeps the panel's width")
+            let rows = ProcessListView.maximumRows - SimulatorListView.rowCount(for: count)
+            let list = fittingSize(ProcessListView(apps: fakeApps, rowCount: rows)).height
+            let height = fullHeight - sixApps + list + Metrics.spacing + block.height + max(extraRow, 0)
+            precondition(height <= maximumHeight,
+                         "Panel with \(count) simulators too tall: \(height) pt > \(maximumHeight) pt")
+            blockHeights.append(block.height)
+            tallest = max(tallest, height)
+        }
+        precondition(blockHeights.dropFirst(SimulatorListView.maximumRows).allSatisfy { abs($0 - blockHeights[2]) < 0.1 },
+                      "The simulator block stops at \(SimulatorListView.maximumRows) rows")
+        print("OK: 1 to 5 simulators, \(tallest) pt ≤ \(maximumHeight) pt, block capped at \(SimulatorListView.maximumRows) rows.")
 
         // MacBook Air: no Fans tile. CPU and GPU, then Storage and RAM: two full rows.
         // Real reading without fans here: only the count at launch is forced to 0.
@@ -72,6 +98,10 @@ struct PanelLayoutChecks {
             try render(MacLoadView(monitor: m6), height: fittingSize(MacLoadView(monitor: m6)).height,
                        to: "build/load-preview-m6.png")
             try render(PanelView(monitor: fanless), height: fanlessPanel.height, to: "build/panel-preview-fanless.png")
+            for (count, path) in [(2, "build/simulators-preview.png"), (5, "build/simulators-preview-more.png")] {
+                let block = SimulatorListView(simulators: Array(fakeSimulators.prefix(count)), monitor: monitor)
+                try render(block, height: fittingSize(block).height, to: path)
+            }
         }
     }
 

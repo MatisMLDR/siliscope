@@ -19,7 +19,7 @@ on M1, M2, M3, M4, M5 and M6 Macs. No sudo, no helper tool, no kernel extension.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="Docs/assets/panel-dark.png">
-  <img src="Docs/assets/panel-light.png" alt="The Siliscope menu bar panel on a Mac: CPU, RAM and GPU usage with history curves and temperatures, storage, fan speed in rpm, the busiest apps, and the load and frequency of each Apple silicon core cluster" width="424">
+  <img src="Docs/assets/panel-light.png" alt="The Siliscope menu bar panel on a Mac: CPU, RAM and GPU usage with history curves and temperatures, storage, fan speed in rpm, a running iOS simulator with its Shut Down button, the busiest apps, and the load and frequency of each Apple silicon core cluster" width="424">
 </picture>
 
 </div>
@@ -49,7 +49,8 @@ Pick what the menu bar shows from the panel's ⋯ menu: the icon alone, the icon
 - **Memory**: RAM used, swap and memory pressure, with the same definitions as Activity Monitor.
 - **Storage**: space used and free on the startup disk, purgeable space counted as free, as in Finder.
 - **The six busiest apps**, by CPU or by memory, helpers included.
-- **A status line** that tells you what matters now: an app using a lot of CPU, memory or storage running out, an iOS simulator left running.
+- **A status line** that tells you what matters now: an app using a lot of CPU, memory or storage running out.
+- **Running iOS simulators**, with the memory each one holds and a button that shuts it down. The list only shows up while a simulator runs.
 
 ### Apple silicon core clusters and frequencies
 
@@ -137,7 +138,7 @@ For a quick look at your Mac's load, yes: usage, temperatures, fan speed, memory
 
 ### Why is my Mac's memory full when an iOS simulator runs?
 
-A booted iOS simulator often holds 2 to 3 GB of RAM, and it can stay booted in the background long after you stop using it. Siliscope shows running simulators in its status line and lets you shut them down from the Processes window.
+A booted iOS simulator often holds 2 to 3 GB of RAM, and it can stay booted in the background long after you stop using it. Siliscope lists running simulators in its menu bar panel, with the memory each one holds, and shuts one down in a click, from the panel or from the Processes window.
 
 ### Why do the CPU rows say super, performance or efficiency?
 

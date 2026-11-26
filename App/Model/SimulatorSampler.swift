@@ -22,6 +22,19 @@ struct SimulatorUsage: Identifiable, Sendable {
     var apps: [String] = []
 }
 
+extension SimulatorUsage {
+    /// SF Symbol of the device: the platform comes from the runtime, iPad from the name.
+    var symbol: String {
+        let platform = runtime?.split(separator: " ").first ?? ""
+        switch platform {
+        case "watchOS": return "applewatch"
+        case "tvOS": return "appletv"
+        case "visionOS", "xrOS": return "visionpro"
+        default: return name.hasPrefix("iPad") ? "ipad" : "iphone"
+        }
+    }
+}
+
 /// Reading without a subprocess: process tree from libproc, identity from device.plist.
 struct SimulatorSampler {
     private struct Device {

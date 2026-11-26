@@ -250,7 +250,9 @@ struct ProcessGroupDetail: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            if let feedback {
+            if let simulator = group.simulator, let error = monitor.simulatorErrors[simulator.id] {
+                Text("Shutdown failed: \(error)").font(.caption).foregroundStyle(.red).textSelection(.enabled)
+            } else if let feedback {
                 Text(feedback).font(.caption).foregroundStyle(.secondary)
             }
         }

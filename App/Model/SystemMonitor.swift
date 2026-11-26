@@ -123,7 +123,8 @@ final class SystemMonitor {
     var hasSample: Bool { reading(\.hasSample) }
 
     private(set) var simulatorsShuttingDown: Set<String> = []
-    private(set) var simulatorError: String?
+    /// simctl's message for each simulator whose last shutdown failed, by UDID.
+    private(set) var simulatorErrors: [String: String] = [:]
     /// Processes window: every process, grouped; empty while the window is closed.
     private(set) var processGroups: [ProcessGroup] = []
     /// CPU (in % of one core) and memory of each group since the window opened.
@@ -347,8 +348,15 @@ final class SystemMonitor {
             readings.apps = snapshot.apps
             readings.simulators = snapshot.simulators
         }
-        // A simulator stays "shutting down" until its launchd_sim is gone.
-        simulatorsShuttingDown.formIntersection(snapshot.simulators.map(\.id))
+        // A simulator stays "shutting down" until its launchd_sim is gone. Assigned only on a change: the panel
+        // reads these, and the Processes window alone must not wake it every 2 s (Docs/Performance.md).
+        let running = Set(snapshot.simulators.map(\.id))
+        if !simulatorsShuttingDown.isSubset(of: running) {
+            simulatorsShuttingDown.formIntersection(running)
+        }
+        if simulatorErrors.keys.contains(where: { !running.contains($0) }) {
+            simulatorErrors = simulatorErrors.filter { running.contains($0.key) }
+        }
         guard processWindowVisible, let groups = snapshot.groups else { return }
         processGroups = groups
         var trends: [String: ProcessTrend] = [:]
@@ -363,13 +371,13 @@ final class SystemMonitor {
     func shutDown(_ targets: [SimulatorUsage]) {
         let targets = targets.filter { !simulatorsShuttingDown.contains($0.id) }
         guard !targets.isEmpty else { return }
-        simulatorError = nil
+        for target in targets { simulatorErrors[target.id] = nil }
         simulatorsShuttingDown.formUnion(targets.map(\.id))
         for target in targets {
             Task { [weak self] in
                 guard let failure = await SimulatorControl.shutDown(target) else { return }
                 self?.simulatorsShuttingDown.remove(target.id)
-                self?.simulatorError = "\(target.name): \(failure)"
+                self?.simulatorErrors[target.id] = failure
             }
         }
     }

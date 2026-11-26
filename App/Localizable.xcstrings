@@ -176,12 +176,12 @@
         }
       }
     },
-    "%lld simulators running · %@" : {
+    "%lld more simulators…" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%#@simulators@ · %2$@"
+            "value" : "%#@simulators@"
           },
           "substitutions" : {
             "simulators" : {
@@ -192,13 +192,13 @@
                   "one" : {
                     "stringUnit" : {
                       "state" : "translated",
-                      "value" : "%arg simulator running"
+                      "value" : "%arg more simulator…"
                     }
                   },
                   "other" : {
                     "stringUnit" : {
                       "state" : "translated",
-                      "value" : "%arg simulators running"
+                      "value" : "%arg more simulators…"
                     }
                   }
                 }
@@ -209,7 +209,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%#@simulators@ · %2$@"
+            "value" : "%#@simulators@"
           },
           "substitutions" : {
             "simulators" : {
@@ -220,13 +220,13 @@
                   "one" : {
                     "stringUnit" : {
                       "state" : "translated",
-                      "value" : "%arg simulateur allumé"
+                      "value" : "%arg autre simulateur…"
                     }
                   },
                   "other" : {
                     "stringUnit" : {
                       "state" : "translated",
-                      "value" : "%arg simulateurs allumés"
+                      "value" : "%arg autres simulateurs…"
                     }
                   }
                 }
@@ -505,6 +505,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pression thermique critique"
+          }
+        }
+      }
+    },
+    "Every running simulator is listed in the Processes window" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tous les simulateurs allumés sont dans la fenêtre Processus"
           }
         }
       }
@@ -1131,12 +1141,42 @@
         }
       }
     },
+    "Shut down %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Éteindre %@"
+          }
+        }
+      }
+    },
     "Shut down %@?" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Éteindre %@ ?"
+          }
+        }
+      }
+    },
+    "Shutdown failed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Échec de l'extinction"
+          }
+        }
+      }
+    },
+    "Shutdown failed: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Échec de l'extinction : %@"
           }
         }
       }

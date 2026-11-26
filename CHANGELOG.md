@@ -4,6 +4,19 @@ All notable changes to Siliscope are documented here. The format follows [Keep a
 
 ## [Unreleased]
 
+### Added
+
+- Running iOS simulators listed in the panel, each with its memory and a button that shuts it down through `xcrun simctl`. The list only shows up while a simulator runs
+
+### Changed
+
+- The status line no longer counts running simulators: the new list replaces it
+- The panel shows one app less per simulator listed, so it still fits a 13-inch MacBook Air
+
+### Fixed
+
+- A simulator that fails to shut down now shows simctl's error, in the panel and in the Processes window
+
 ## [1.0.0] - 2026-11-26
 
 First public release.
