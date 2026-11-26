@@ -4,6 +4,8 @@ All notable changes to Siliscope are documented here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-26
+
 ### Added
 
 - Running iOS simulators listed in the panel, each with its memory and a button that shuts it down through `xcrun simctl`. The list only shows up while a simulator runs

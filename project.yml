@@ -26,8 +26,8 @@ targets:
       properties:
         CFBundleDisplayName: Siliscope
         CFBundleLocalizations: [en, fr]
-        CFBundleShortVersionString: "1.0.0"
-        CFBundleVersion: "1"
+        CFBundleShortVersionString: "1.1.0"
+        CFBundleVersion: "2"
         LSUIElement: true
         LSApplicationCategoryType: public.app-category.utilities
         NSHumanReadableCopyright: "© 2026 Matis MLDR"
