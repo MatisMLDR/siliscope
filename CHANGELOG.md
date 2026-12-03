@@ -4,6 +4,8 @@ All notable changes to Siliscope are documented here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-03
+
 ### Added
 
 - Thermal throttling on Macs without fans, such as the MacBook Air: a Throttling tile takes the place of the Fans tile. Its verdict comes from the thermal pressure level macOS reports (Heavy and above means throttled, Moderate only "possible"), or from a slowdown measured on the CPU or GPU clock: at least 10% below the full-load clock learned on the Mac, busy, hot, over two readings. It shows how far the clocks fell and how long the Mac has been throttled, this episode and since launch
