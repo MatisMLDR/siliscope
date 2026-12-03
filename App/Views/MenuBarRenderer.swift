@@ -14,28 +14,54 @@ enum MenuBarRenderer {
         return image
     }()
 
+    /// Thermometer drawn on the glyph while a Mac without fans is throttled: 6 × 9 pt, small enough to keep
+    /// the glyph's trace readable.
+    private static let badge: NSImage? = NSImage(systemSymbolName: "thermometer.high", accessibilityDescription: nil)?
+        .withSymbolConfiguration(.init(pointSize: 6, weight: .heavy))
+    /// Column for the thermometer in the styles without a glyph, on a Mac without fans only. Always there
+    /// on such a Mac, empty when it is not throttled: the width does not depend on the readings.
+    private static let badgeColumn: CGFloat = 9
+
     static func image(for monitor: SystemMonitor) -> NSImage? {
+        image(for: monitor, throttled: showsThrottling(monitor))
+    }
+
+    /// `throttled` apart from the readings, so the checks can compare both widths.
+    static func image(for monitor: SystemMonitor, throttled: Bool) -> NSImage? {
+        let column = monitor.hasFans ? 0 : badgeColumn
         switch monitor.menuBarStyle {
-        case .icon: glyph
-        case .cpu: cpuImage(monitor)
-        case .stack: stackImage(monitor)
-        case .graphs: graphsImage(monitor)
+        case .icon: return throttled ? throttledGlyph() : glyph
+        case .cpu: return cpuImage(monitor, throttled: throttled)
+        case .stack: return stackImage(monitor, column: column, throttled: throttled)
+        case .graphs: return graphsImage(monitor, column: column, throttled: throttled)
         }
     }
 
-    /// "Siliscope — CPU 23% · RAM 61% · GPU 4%"
+    /// Mac without fans slowed down by heat, readings still coming in: an old state is never shown.
+    static func showsThrottling(_ monitor: SystemMonitor) -> Bool {
+        !monitor.hasFans && monitor.isSamplingSystem && monitor.hasSample
+            && monitor.throttling.level?.isThrottling == true
+    }
+
+    /// "Siliscope — CPU 23% · RAM 61% · GPU 4% · Throttling: Active (4 min)"
     static func toolTip(for monitor: SystemMonitor) -> String {
-        guard monitor.menuBarStyle.showsReadings, monitor.hasSample else { return "Siliscope" }
-        var parts = ["CPU \(Fmt.percent(monitor.cpu.total))", "RAM \(Fmt.percent(monitor.memory.fraction))"]
-        if let gpu = monitor.gpu { parts.append("GPU \(Fmt.percent(gpu))") }
-        return "Siliscope — " + parts.joined(separator: " · ")
+        var parts: [String] = []
+        if monitor.menuBarStyle.showsReadings, monitor.hasSample {
+            parts = ["CPU \(Fmt.percent(monitor.cpu.total))", "RAM \(Fmt.percent(monitor.memory.fraction))"]
+            if let gpu = monitor.gpu { parts.append("GPU \(Fmt.percent(gpu))") }
+        }
+        if showsThrottling(monitor), let level = monitor.throttling.level {
+            let episode = monitor.throttling.episode.map { " (\(Fmt.observedDuration($0)))" } ?? ""
+            parts.append(String(localized: "Throttling: \(level.label)\(episode)"))
+        }
+        return parts.isEmpty ? "Siliscope" : "Siliscope — " + parts.joined(separator: " · ")
     }
 
     // MARK: - Styles
 
     /// The glyph, then the CPU usage in the menu bar's font. The width fits "100%"; the value is aligned
     /// right so a shorter one leaves no blank after it, at the item's edge.
-    private static func cpuImage(_ monitor: SystemMonitor) -> NSImage {
+    private static func cpuImage(_ monitor: SystemMonitor, throttled: Bool) -> NSImage {
         let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.menuBarFont(ofSize: 0).pointSize, weight: .regular)
         let attributes = textAttributes(font)
         let text = monitor.hasSample ? Fmt.percent(monitor.cpu.total) : "—"
@@ -44,17 +70,15 @@ enum MenuBarRenderer {
         let gap: CGFloat = 4
         let width = ceil(glyphSize.width + gap + widest)
         let height = glyphSize.height
-        let glyph = glyph
         return template(width: width, height: height) { _ in
-            glyph?.draw(in: CGRect(origin: .zero, size: glyphSize), from: .zero, operation: .sourceOver,
-                        fraction: 1, respectFlipped: true, hints: nil)
+            drawGlyph(in: CGRect(origin: .zero, size: glyphSize), throttled: throttled)
             (text as NSString).draw(at: CGPoint(x: width - textSize.width, y: (height - textSize.height) / 2),
                                     withAttributes: attributes)
         }
     }
 
     /// "CPU 23%" over "RAM 61%", values aligned right.
-    private static func stackImage(_ monitor: SystemMonitor) -> NSImage {
+    private static func stackImage(_ monitor: SystemMonitor, column: CGFloat, throttled: Bool) -> NSImage {
         let font = NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .semibold)
         let attributes = textAttributes(font)
         let rows = [
@@ -63,28 +87,30 @@ enum MenuBarRenderer {
         ]
         let labelWidth = rows.map { ($0.0 as NSString).size(withAttributes: attributes).width }.max() ?? 0
         let valueWidth = (Fmt.percent(1) as NSString).size(withAttributes: attributes).width
-        let width = ceil(labelWidth + 4 + valueWidth)
+        let width = ceil(column + labelWidth + 4 + valueWidth)
         let lineHeight: CGFloat = 11
-        return template(width: width, height: lineHeight * 2) { _ in
+        return template(width: width, height: lineHeight * 2) { rect in
+            if throttled { drawBadge(inColumn: column, height: rect.height) }
             for (index, row) in rows.enumerated() {
                 let top = CGFloat(index) * lineHeight
                 let valueSize = (row.1 as NSString).size(withAttributes: attributes)
                 let y = top + (lineHeight - valueSize.height) / 2
-                (row.0 as NSString).draw(at: CGPoint(x: 0, y: y), withAttributes: attributes)
+                (row.0 as NSString).draw(at: CGPoint(x: column, y: y), withAttributes: attributes)
                 (row.1 as NSString).draw(at: CGPoint(x: width - valueSize.width, y: y), withAttributes: attributes)
             }
         }
     }
 
     /// Three small history graphs under their names: CPU, RAM, GPU. One point per reading, newest on the right.
-    private static func graphsImage(_ monitor: SystemMonitor) -> NSImage {
+    private static func graphsImage(_ monitor: SystemMonitor, column: CGFloat, throttled: Bool) -> NSImage {
         let series = [("CPU", monitor.cpuHistory), ("RAM", monitor.memoryHistory), ("GPU", monitor.gpuHistory)]
         let attributes = textAttributes(NSFont.systemFont(ofSize: 7, weight: .bold))
         let chartWidth: CGFloat = 22, gap: CGFloat = 4, height: CGFloat = 22, labelHeight: CGFloat = 8
-        let width = CGFloat(series.count) * chartWidth + CGFloat(series.count - 1) * gap
+        let width = column + CGFloat(series.count) * chartWidth + CGFloat(series.count - 1) * gap
         return template(width: width, height: height) { _ in
+            if throttled { drawBadge(inColumn: column, height: height) }
             for (index, (name, values)) in series.enumerated() {
-                let x = CGFloat(index) * (chartWidth + gap)
+                let x = column + CGFloat(index) * (chartWidth + gap)
                 let labelSize = (name as NSString).size(withAttributes: attributes)
                 (name as NSString).draw(at: CGPoint(x: x + (chartWidth - labelSize.width) / 2, y: (labelHeight - labelSize.height) / 2),
                                         withAttributes: attributes)
@@ -120,6 +146,35 @@ enum MenuBarRenderer {
     }
 
     // MARK: - Drawing
+
+    private static func throttledGlyph() -> NSImage {
+        template(width: glyphSize.width, height: glyphSize.height) { rect in
+            drawGlyph(in: rect, throttled: true)
+        }
+    }
+
+    /// The glyph, and when throttled a thermometer in its lower right corner, cut out of the glyph so
+    /// both stay legible once macOS tints them.
+    private static func drawGlyph(in rect: CGRect, throttled: Bool) {
+        glyph?.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        guard throttled, let badge else { return }
+        let frame = CGRect(x: rect.maxX - badge.size.width, y: rect.maxY - badge.size.height,
+                           width: badge.size.width, height: badge.size.height)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current?.compositingOperation = .destinationOut
+        NSColor.black.setFill()
+        NSBezierPath(roundedRect: frame.insetBy(dx: -1, dy: -1), xRadius: 2.5, yRadius: 2.5).fill()
+        NSGraphicsContext.restoreGraphicsState()
+        badge.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+    }
+
+    /// The thermometer alone, centered in the leading column.
+    private static func drawBadge(inColumn column: CGFloat, height: CGFloat) {
+        guard column > 0, let badge else { return }
+        let frame = CGRect(x: (column - 2 - badge.size.width) / 2, y: (height - badge.size.height) / 2,
+                           width: badge.size.width, height: badge.size.height)
+        badge.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+    }
 
     private static func textAttributes(_ font: NSFont) -> [NSAttributedString.Key: Any] {
         [.font: font, .foregroundColor: NSColor.black]

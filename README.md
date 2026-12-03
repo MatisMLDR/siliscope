@@ -41,6 +41,7 @@ Pick what the menu bar shows from the panel's ⋯ menu: the icon alone, the icon
 
 - **CPU and GPU temperature**, read from the Mac's own sensors (SMC and HID), with no admin password.
 - **Fan speed** in rpm and as a share of the maximum, with the airflow and lid air temperatures. Hidden on Macs without fans, such as the MacBook Air.
+- **Thermal throttling on the MacBook Air**: on Macs without fans, a Throttling tile takes the place of the fans. It combines the thermal pressure level macOS reports (no `sudo`) with the CPU and GPU clocks measured under full load against their full-load clocks, since the chip slows down before macOS raises its level. It shows how far the clocks fell and how long the Mac has been throttled. A thermometer joins the menu bar icon while it lasts.
 - **Thermal pressure** in the status line when macOS starts to slow the Mac down.
 
 ### Usage, memory and storage
@@ -110,13 +111,14 @@ Everything is read in-process, with the same interfaces macOS uses, and without 
 | Frequencies and activity per core cluster | IOReport "CPU Core Performance States" and "GPU Performance States", with the chip's own DVFS tables. No `powermetrics`, no `sudo` |
 | Temperatures | Read-only SMC keys from a per-generation catalog, and the IOHID temperature sensors |
 | Fan speed | SMC `F<n>Ac` and `F<n>Mx`, read only: Siliscope never changes the fans |
+| Thermal throttling | macOS thermal pressure level (`com.apple.system.thermalpressurelevel`, the level `powermetrics` prints, without `sudo`), the IOReport clocks against a full-load clock learned on the Mac, and the GPU power controller's reason (`PWRCTRL`) |
 | Memory and swap | Mach `host_statistics64` and `vm.swapusage`, as in Activity Monitor |
 | Processes | libproc for your processes, `ps` for system ones |
 | iOS simulators | The `launchd_sim` process tree and each device's `device.plist`; shutdown through `xcrun simctl` |
 
 With the panel closed, Siliscope reads the system every 10 seconds, or every 2 seconds when the menu bar shows live readings. Processes are read only while the panel or the Processes window is open.
 
-The [Docs](Docs) folder has the details: [chip support](Docs/Chips.md), [temperatures](Docs/Temperatures.md), [fans](Docs/Fans.md), [processes](Docs/Processes.md), [simulators](Docs/Simulators.md) and [performance](Docs/Performance.md).
+The [Docs](Docs) folder has the details: [chip support](Docs/Chips.md), [temperatures](Docs/Temperatures.md), [fans](Docs/Fans.md), [throttling](Docs/Throttling.md), [processes](Docs/Processes.md), [simulators](Docs/Simulators.md) and [performance](Docs/Performance.md).
 
 ## FAQ
 
@@ -127,6 +129,10 @@ Install Siliscope and click its icon in the menu bar: the CPU and GPU temperatur
 ### How do I see the fan speed on my Mac?
 
 The Fans tile shows the speed of each fan in rpm and as a share of its maximum, with the airflow temperatures. Macs without fans, such as the MacBook Air, do not show it.
+
+### How do I know if my MacBook Air is thermal throttling?
+
+On a Mac without fans, the Throttling tile says it: "None" when no slowdown is detected, "Possible" under moderate thermal pressure, then "Active", "Severe" or "Critical" once the Mac is slowed down. It reads the same pressure level as `powermetrics`, without an admin password, and also measures the CPU and GPU clocks under full load, because the chip slows down before macOS raises its level. It shows how far the clocks fell and how long the Mac has been throttled.
 
 ### Can Siliscope control my fans?
 

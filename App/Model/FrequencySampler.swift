@@ -20,6 +20,9 @@ struct ClockDomainSnapshot: Sendable {
 struct FrequencySnapshot: Sendable {
     var clusters: [ClockDomainSnapshot] = []
     var gpu = ClockDomainSnapshot()
+    /// Share of the GPU's working time its power controller held the clock down for heat (`PWRCTRL`). Read
+    /// only on request (Mac without fans, for the Throttling tile); nil otherwise or when the channel is missing.
+    var gpuThermalLimit: Double?
     var interval: TimeInterval?
 
     /// Empty domain until the group has been read.
@@ -76,6 +79,34 @@ enum FrequencyDecoder {
     /// `GPUPH`, or one channel per die on Ultra chips (`DIE_1_GPUPH`).
     static func isGPUChannel(_ name: String) -> Bool {
         name == "GPUPH" || name.range(of: "^DIE_[0-9]+_GPUPH$", options: .regularExpression) != nil
+    }
+
+    /// `PWRCTRL` (subgroup "GPU Power Controller States"), or one per die (`DIE_1_PWRCTRL`).
+    static func isGPUPowerControllerChannel(_ name: String) -> Bool {
+        name.range(of: "^(DIE_[0-9]+_)?PWRCTRL$", options: .regularExpression) != nil
+    }
+
+    /// States in which the GPU's power controller holds the clock down for heat: a power zone set by
+    /// thermal management (`PWR_ZONE`), the fast die-temperature loop (`FAST_DIE`), closed-loop thermal
+    /// management (`CLTMLIMI`). The others pick the clock for work (`PERF`), frame deadlines or power.
+    static let gpuThermalLimitStates: Set<String> = ["PWR_ZONE", "FAST_DIE", "CLTMLIMI"]
+    /// Left out of the working time.
+    static let gpuIdleControllerStates: Set<String> = ["IDLE_OFF", "STANDBY", "OFF"]
+
+    /// Share of the GPU's working time spent in a thermal limit state. nil: not this channel's states.
+    static func thermalLimitShare(_ states: [State]) -> Double? {
+        guard states.allSatisfy({ $0.ticks >= 0 }),
+              states.contains(where: { gpuThermalLimitStates.contains($0.name.uppercased()) }) else { return nil }
+        var limited = 0.0
+        var working = 0.0
+        for state in states {
+            let name = state.name.uppercased()
+            guard !gpuIdleControllerStates.contains(name) else { continue }
+            working += Double(state.ticks)
+            if gpuThermalLimitStates.contains(name) { limited += Double(state.ticks) }
+        }
+        guard working > 0 else { return states.contains { $0.ticks > 0 } ? 0 : nil }
+        return limited / working
     }
 
     /// hw.perflevel tier of a family, from the fastest (0) to the most efficient, like macmon's
@@ -180,6 +211,12 @@ enum FrequencyDecoder {
 final class FrequencySampler {
     private var reader: FrequencyReader?
     private var initialized = false
+    private let gpuThermalLimit: Bool
+
+    /// `gpuThermalLimit`: also read why the GPU's power controller picks its clock (Mac without fans).
+    init(gpuThermalLimit: Bool = false) {
+        self.gpuThermalLimit = gpuThermalLimit
+    }
 
     func prime() {
         initializeIfNeeded()
@@ -195,7 +232,7 @@ final class FrequencySampler {
         guard !initialized else { return }
         initialized = true
         // The actor starts the reader: no IOReport access while the model initializes on the main thread.
-        reader = FrequencyReader()
+        reader = FrequencyReader(gpuThermalLimit: gpuThermalLimit)
     }
 }
 
@@ -255,6 +292,7 @@ private final class FrequencyReader {
     private enum Channel {
         case cpu(FrequencyDecoder.CoreKind)
         case gpu
+        case gpuPowerController
         case other
     }
 
@@ -272,7 +310,7 @@ private final class FrequencyReader {
     /// Channel names never change: sorted once.
     private var channelKinds: [String: Channel] = [:]
 
-    init?() {
+    init?(gpuThermalLimit: Bool) {
         guard let api = IOReportAPI() else { return nil }
         self.api = api
         let found = Self.tables()
@@ -281,7 +319,9 @@ private final class FrequencyReader {
         let tierCores = ChipInfo.current.clusters.map(\.cores)
         self.tierCores = tierCores
         var merged: CFMutableDictionary?
-        for (group, subgroup) in [("CPU Stats", "CPU Core Performance States"), ("GPU Stats", "GPU Performance States")] {
+        var groups = [("CPU Stats", "CPU Core Performance States"), ("GPU Stats", "GPU Performance States")]
+        if gpuThermalLimit { groups.append(("GPU Stats", "GPU Power Controller States")) }
+        for (group, subgroup) in groups {
             guard let next = api.copy(group as CFString, subgroup as CFString, 0, 0, 0)?.takeRetainedValue() else { continue }
             if let merged { api.merge(merged, next, nil) } else { merged = next }
         }
@@ -339,10 +379,12 @@ private final class FrequencyReader {
         let tiers = tierCores.count
         var cpu = Array(repeating: [FrequencyDecoder.Residency](), count: tiers)
         var gpu: [FrequencyDecoder.Residency] = []
+        var thermalLimits: [Double] = []
         _ = api.iterate(delta) { [self] channel in
             let name = api.name(channel)?.takeUnretainedValue() as String? ?? ""
             let table: [Double]
             var tier: Int?
+            var powerController = false
             // Exact per-core names: never mix in aggregates, PM and PM_IDLE.
             switch kind(of: name) {
             case .cpu(let kind):
@@ -350,6 +392,8 @@ private final class FrequencyReader {
                 table = tables[kind]; tier = index
             case .gpu:
                 table = gpuTable
+            case .gpuPowerController:
+                table = []; powerController = true
             case .other:
                 return 0
             }
@@ -357,6 +401,10 @@ private final class FrequencyReader {
             guard count > 0, count <= 128 else { return 0 }
             let states = (0..<count).map { index in
                 FrequencyDecoder.State(name: api.stateName(channel, index)?.takeUnretainedValue() as String? ?? "", ticks: api.residency(channel, index))
+            }
+            if powerController {
+                if let share = FrequencyDecoder.thermalLimitShare(states) { thermalLimits.append(share) }
+                return 0
             }
             guard let reading = FrequencyDecoder.residency(states, table: table) else { return 0 }
             if let tier { cpu[tier].append(reading) } else { gpu.append(reading) }
@@ -366,6 +414,8 @@ private final class FrequencyReader {
         result.clusters = (0..<tiers).map { FrequencyDecoder.domain(cpu[$0], expectedCount: tierCores[$0], table: tierTables[$0]) }
         // Ultra: one GPU channel per die, averaged together.
         result.gpu = FrequencyDecoder.domain(gpu, expectedCount: max(gpu.count, 1), table: gpuTable)
+        // Ultra: the most limited die.
+        result.gpuThermalLimit = thermalLimits.max()
         result.interval = interval
         return result
     }
@@ -373,7 +423,8 @@ private final class FrequencyReader {
     private func kind(of name: String) -> Channel {
         if let known = channelKinds[name] { return known }
         let kind: Channel = FrequencyDecoder.cpuChannel(name).map { .cpu($0) }
-            ?? (FrequencyDecoder.isGPUChannel(name) ? .gpu : .other)
+            ?? (FrequencyDecoder.isGPUChannel(name) ? .gpu
+                : FrequencyDecoder.isGPUPowerControllerChannel(name) ? .gpuPowerController : .other)
         channelKinds[name] = kind
         return kind
     }

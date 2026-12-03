@@ -24,7 +24,7 @@ Apple silicon MacBook Pros stop their fans when idle: `F<n>Ac = 0` shows as "Sto
 Intel Macs expose these speeds as `fpe2`; `SMCValueDecoder` accepts them too.
 The fan count is never guessed from the Mac model: it is read from the SMC at launch (`FanSampler.count()`). A fan counts when its `F<n>Ac` speed is readable, even zero (stopped when idle). An `FNum` without a readable speed does not count. Depending on the Mac:
 
-- MacBook Air (no fans): `FNum` missing or zero. The tile is not shown, and the tiles become two rows of two: CPU and GPU, then Storage and RAM.
+- MacBook Air (no fans): `FNum` missing or zero. The Throttling tile takes the place of the Fans tile, next to Storage (Docs/Throttling.md).
 - One fan (MacBook Pro with a base chip on some models, Mac mini, iMac, Mac Studio…): speed in large type, share of the maximum as caption, no per-fan list.
 - Two fans or more (14/16-inch MacBook Pro with a Pro or Max chip, Mac Pro): the caption adds each fan's speed, up to 8.
 

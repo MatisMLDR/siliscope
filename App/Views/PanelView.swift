@@ -27,28 +27,22 @@ struct PanelView: View {
         .frame(maxHeight: .infinity, alignment: .top)
     }
 
-    /// With fans: CPU, RAM, GPU, then Storage and Fans. Without fans (MacBook Air):
-    /// CPU and GPU, then Storage and RAM, so both rows stay full.
+    /// CPU, RAM, GPU, then Storage and Fans. Without fans (MacBook Air), Throttling in place of Fans:
+    /// heat slows these Macs down instead of spinning anything up.
     private var tiles: some View {
         VStack(spacing: Metrics.spacing) {
-            if monitor.hasFans {
-                HStack(spacing: Metrics.spacing) {
-                    cpuTile
-                    ramTile
-                    gpuTile
-                }
-                HStack(spacing: Metrics.spacing) {
-                    storageTile
+            HStack(spacing: Metrics.spacing) {
+                cpuTile
+                ramTile
+                gpuTile
+            }
+            HStack(spacing: Metrics.spacing) {
+                storageTile
+                if monitor.hasFans {
                     FanTile(monitor: monitor)
-                }
-            } else {
-                HStack(spacing: Metrics.spacing) {
-                    cpuTile
-                    gpuTile
-                }
-                HStack(spacing: Metrics.spacing) {
-                    storageTile
-                    ramTile
+                } else {
+                    ThrottlingTile(throttling: monitor.throttling, hasSample: monitor.hasSample,
+                                   coreTitle: monitor.chip.clusters.first?.title ?? "CPU")
                 }
             }
         }
@@ -127,10 +121,18 @@ struct PanelView: View {
 
     private var statusMessage: String {
         guard monitor.hasSample else { return String(localized: "Measuring…") }
-        switch monitor.temperatures.condition {
-        case .critical: return String(localized: "Critical thermal pressure")
-        case .serious: return String(localized: "Very high thermal pressure")
-        default: break
+        // The detailed pressure: ProcessInfo.thermalState puts Moderate and Heavy together, and can stay stuck.
+        switch monitor.throttling.pressure {
+        case .sleeping: return String(localized: "Critical thermal pressure")
+        case .trapping: return String(localized: "Very high thermal pressure")
+        case .heavy: return String(localized: "Performance reduced by heat")
+        case .nominal, .moderate: break
+        case nil:
+            switch monitor.temperatures.condition {
+            case .critical: return String(localized: "Critical thermal pressure")
+            case .serious: return String(localized: "Very high thermal pressure")
+            default: break
+            }
         }
         if let top = monitor.topCPUApp, top.cpu >= 80 {
             return String(localized: "\(top.name) is using a lot of CPU")

@@ -11,6 +11,16 @@
         }
       }
     },
+    "%@ below its full-load clock." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ sous sa fréquence à pleine charge."
+          }
+        }
+      }
+    },
     "%@ free" : {
       "localizations" : {
         "fr" : {
@@ -114,6 +124,16 @@
         }
       }
     },
+    "%@ · −%@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · −%2$@"
+          }
+        }
+      }
+    },
     "%@%%" : {
       "comment" : "A percentage",
       "localizations" : {
@@ -135,12 +155,32 @@
         }
       }
     },
+    "%@: %@ below its full-load clock (%@ of %@), at %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ : %2$@ sous sa fréquence à pleine charge (%3$@ sur %4$@), à %5$@."
+          }
+        }
+      }
+    },
     "%@: %@ rpm" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ : %2$@ tr/min"
+          }
+        }
+      }
+    },
+    "%@: average clock over the last reading." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ : fréquence moyenne sur le dernier relevé."
           }
         }
       }
@@ -236,6 +276,17 @@
         }
       }
     },
+    "%lld s" : {
+      "comment" : "Seconds",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld s"
+          }
+        }
+      }
+    },
     "%lld · %lld processes · CPU %@" : {
       "localizations" : {
         "fr" : {
@@ -264,6 +315,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$lld h %2$lld min"
+          }
+        }
+      }
+    },
+    "Active" : {
+      "comment" : "Throttling level",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actif"
           }
         }
       }
@@ -418,6 +480,16 @@
         }
       }
     },
+    "Cores idle" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cœurs au repos"
+          }
+        }
+      }
+    },
     "CPU" : {
       "localizations" : {
         "fr" : {
@@ -434,6 +506,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pourcentages CPU et GPU"
+          }
+        }
+      }
+    },
+    "CPU and GPU slowed down" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU et GPU ralentis"
           }
         }
       }
@@ -464,6 +546,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "CPU performance"
+          }
+        }
+      }
+    },
+    "CPU slowed down" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU ralenti"
           }
         }
       }
@@ -565,6 +657,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Forcer « %@ » à quitter ?"
+          }
+        }
+      }
+    },
+    "Full-load clock of %@ on this Mac: %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fréquence à pleine charge de %1$@ sur ce Mac : %2$@."
+          }
+        }
+      }
+    },
+    "Full-load clocks are learned the first time the cores and the GPU run flat out, before any heat." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les fréquences à pleine charge s’apprennent la première fois que les cœurs et le GPU tournent à fond, avant toute chauffe."
+          }
+        }
+      }
+    },
+    "GPU slowed down" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GPU ralenti"
           }
         }
       }
@@ -680,12 +802,42 @@
         }
       }
     },
+    "Low Power Mode" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Économie d’énergie"
+          }
+        }
+      }
+    },
+    "Low Power Mode lowers the clocks on its own, whatever the temperature." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le mode Économie d’énergie baisse les fréquences de lui-même, quelle que soit la température."
+          }
+        }
+      }
+    },
     "Mac Load" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Charge du Mac"
+          }
+        }
+      }
+    },
+    "macOS's thermal pressure cannot be read: only the measured clocks count." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La pression thermique de macOS est illisible : seules les fréquences mesurées comptent."
           }
         }
       }
@@ -790,6 +942,16 @@
         }
       }
     },
+    "moderate pressure" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "pression modérée"
+          }
+        }
+      }
+    },
     "Name" : {
       "localizations" : {
         "fr" : {
@@ -826,6 +988,37 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucune sélection"
+          }
+        }
+      }
+    },
+    "no slowdown detected" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "aucun ralentissement détecté"
+          }
+        }
+      }
+    },
+    "None" : {
+      "comment" : "Throttling level",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun"
+          }
+        }
+      }
+    },
+    "None: no slowdown detected. Possible: moderate thermal pressure, macOS may start to slow the Mac down. Active: macOS lowers clocks and power, or the clocks measured under full load fell at least 10% below full speed while hot. Severe: thermal protection. Critical: thermal sleep imminent." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun : aucun ralentissement détecté. Possible : pression thermique modérée, macOS peut commencer à ralentir le Mac. Actif : macOS baisse fréquences et puissance, ou les fréquences mesurées à pleine charge sont tombées d’au moins 10 % sous la pleine vitesse, puce chaude. Sévère : protection thermique. Critique : mise en veille thermique imminente."
           }
         }
       }
@@ -891,6 +1084,26 @@
         }
       }
     },
+    "performance reduced" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "performances réduites"
+          }
+        }
+      }
+    },
+    "Performance reduced by heat" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Performances réduites par la chaleur"
+          }
+        }
+      }
+    },
     "Permission denied: this process belongs to another user." : {
       "localizations" : {
         "fr" : {
@@ -917,6 +1130,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "PID %d. Le processus est arrêté net, sans rien enregistrer."
+          }
+        }
+      }
+    },
+    "Possible" : {
+      "comment" : "Throttling level",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Possible"
           }
         }
       }
@@ -1087,6 +1311,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sélectionne une ligne pour voir ses processus, ce qui les a lancés et leur ligne de commande."
+          }
+        }
+      }
+    },
+    "Session %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Session %@"
+          }
+        }
+      }
+    },
+    "Severe" : {
+      "comment" : "Throttling level",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sévère"
           }
         }
       }
@@ -1381,6 +1626,16 @@
         }
       }
     },
+    "The GPU's power controller held its clock down for heat %@ of the time." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le contrôleur de puissance du GPU a bridé sa fréquence pour la chaleur %@ du temps."
+          }
+        }
+      }
+    },
     "The menu bar readings already refresh every 2 seconds." : {
       "localizations" : {
         "fr" : {
@@ -1397,6 +1652,76 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les apps du simulateur sont fermées et sa mémoire libérée."
+          }
+        }
+      }
+    },
+    "Thermal pressure reported by macOS: %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pression thermique signalée par macOS : %@."
+          }
+        }
+      }
+    },
+    "thermal protection" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "protection thermique"
+          }
+        }
+      }
+    },
+    "thermal sleep imminent" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "veille thermique imminente"
+          }
+        }
+      }
+    },
+    "This episode %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet épisode %@"
+          }
+        }
+      }
+    },
+    "Throttled %@ since launch, counting only the time Siliscope was reading." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bridé %@ depuis le lancement, en ne comptant que le temps où Siliscope relevait les mesures."
+          }
+        }
+      }
+    },
+    "Throttling" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Throttling"
+          }
+        }
+      }
+    },
+    "Throttling: %@%@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Throttling : %1$@%2$@"
           }
         }
       }

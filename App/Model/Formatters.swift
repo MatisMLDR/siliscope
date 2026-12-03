@@ -61,6 +61,12 @@ enum Fmt {
         return String(localized: "\(mins) min", comment: "Minutes")
     }
 
+    /// Time observed throttled: "45 s", then as `uptime`: "12 min", "1h 5m"
+    static func observedDuration(_ seconds: TimeInterval) -> String {
+        guard seconds >= 60 else { return String(localized: "\(Int(max(seconds, 0))) s", comment: "Seconds") }
+        return uptime(seconds)
+    }
+
     static func temperature(_ celsius: Double?) -> String {
         guard let celsius, celsius.isFinite else { return String(localized: "Unavailable") }
         return "\(Int(celsius.rounded())) °C"

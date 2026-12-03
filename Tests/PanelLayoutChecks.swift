@@ -76,9 +76,12 @@ struct PanelLayoutChecks {
                       "The simulator block stops at \(SimulatorListView.maximumRows) rows")
         print("OK: 1 to 5 simulators, \(tallest) pt ≤ \(maximumHeight) pt, block capped at \(SimulatorListView.maximumRows) rows.")
 
-        // MacBook Air: no Fans tile. CPU and GPU, then Storage and RAM: two full rows.
+        // MacBook Air: the Throttling tile in place of the Fans tile, same rows.
         // Real reading without fans here: only the count at launch is forced to 0.
-        let fanless = SystemMonitor(fanCount: 0)
+        // Its own defaults: the menu bar styles tried below are not saved anywhere.
+        let fanlessSuite = "PanelLayoutChecks.\(UUID().uuidString)"
+        defer { UserDefaults.standard.removePersistentDomain(forName: fanlessSuite) }
+        let fanless = SystemMonitor(defaults: UserDefaults(suiteName: fanlessSuite)!, fanCount: 0)
         fanless.panelVisible = true
         let fanlessDeadline = ContinuousClock.now.advanced(by: .seconds(5))
         while !fanless.hasSample && ContinuousClock.now < fanlessDeadline {
@@ -89,7 +92,49 @@ struct PanelLayoutChecks {
         let fanlessPanel = fittingSize(PanelView(monitor: fanless))
         precondition(abs(fanlessPanel.width - Metrics.panelWidth) < 0.1, "Without fans, the panel keeps its width")
         precondition(fanlessPanel.height <= panel.height + 0.1, "Without fans, the panel is no taller")
-        print("OK: Mac without fans, CPU/GPU then Storage/RAM, \(fanlessPanel.width) × \(fanlessPanel.height) pt.")
+        print("OK: Mac without fans, CPU/RAM/GPU then Storage/Throttling, \(fanlessPanel.width) × \(fanlessPanel.height) pt.")
+
+        // Throttling tile at every level, with every line it can show: same size as the other tiles.
+        let tileSize = fittingSize(FanTile(monitor: monitor))
+        let cool = DomainEvidence(clockMHz: 1200, activity: 0.2, fullLoadMHz: 3680, temperature: 48)
+        let busy = DomainEvidence(clockMHz: 2944, activity: 1, fullLoadMHz: 3680, temperature: 97)
+        var slowed = busy
+        slowed.slowed = true
+        let slowedGPU = DomainEvidence(clockMHz: 1240, activity: 1, fullLoadMHz: 1620, temperature: 98, slowed: true)
+        let levels: [(String, ThrottlingSnapshot)] = [
+            ("nominal", ThrottlingSnapshot(pressure: .nominal, cpu: cool)),
+            ("moderate", ThrottlingSnapshot(pressure: .moderate, cpu: busy)),
+            ("heavy", ThrottlingSnapshot(pressure: .heavy, cpu: slowed, episode: 245, sessionTotal: 730)),
+            ("measured", ThrottlingSnapshot(pressure: .nominal, cpu: slowed, gpu: slowedGPU, gpuThermalLimit: 1,
+                                            episode: 30, sessionTotal: 30)),
+            ("gpu", ThrottlingSnapshot(pressure: .nominal, cpu: cool, gpu: slowedGPU, gpuThermalLimit: 1, episode: 4)),
+            ("trapping", ThrottlingSnapshot(pressure: .trapping, lowPowerModeEnabled: true, episode: 3725, sessionTotal: 3725)),
+            ("unreadable", ThrottlingSnapshot())
+        ]
+        for (name, snapshot) in levels {
+            let tile = ThrottlingTile(throttling: snapshot, hasSample: true, coreTitle: "CPU performance")
+            let size = fittingSize(tile)
+            precondition(abs(size.height - tileSize.height) < 0.1, "Throttling tile (\(name)) as tall as the Fans tile")
+            if CommandLine.arguments.contains("--render") {
+                try render(tile.frame(width: (Metrics.contentWidth - Metrics.spacing) / 2), height: size.height,
+                           to: "build/throttling-\(name).png")
+            }
+        }
+        print("OK: Throttling tile at \(levels.count) states, \(tileSize.height) pt like the Fans tile.")
+
+        // Menu bar: the throttling mark never changes a style's width.
+        for style in MenuBarStyle.allCases {
+            fanless.menuBarStyle = style
+            // No asset catalog in the checks: the plain icon style has no image, its glyph is 18 × 18 pt.
+            let plain = MenuBarRenderer.image(for: fanless, throttled: false)?.size ?? (style == .icon ? NSSize(width: 18, height: 18) : nil)
+            let marked = MenuBarRenderer.image(for: fanless, throttled: true)?.size
+            precondition(plain != nil && plain == marked, "\(style): the throttling mark keeps the width")
+            if CommandLine.arguments.contains("--render"), let image = MenuBarRenderer.image(for: fanless, throttled: true) {
+                try write(image, to: "build/menubar-throttled-\(style.rawValue).png")
+            }
+        }
+        precondition(!MenuBarRenderer.showsThrottling(fanless), "Readings stopped: no mark")
+        print("OK: menu bar styles keep their width with the throttling mark.")
 
         if CommandLine.arguments.contains("--render") {
             try render(PanelView(monitor: monitor), height: panel.height, to: "build/panel-preview.png")
@@ -103,6 +148,22 @@ struct PanelLayoutChecks {
                 try render(block, height: fittingSize(block).height, to: path)
             }
         }
+    }
+
+    @MainActor
+    private static func write(_ image: NSImage, to path: String) throws {
+        let size = NSSize(width: image.size.width * 4, height: image.size.height * 4)
+        let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height),
+                                      bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                      colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+        NSColor.white.setFill()
+        NSRect(origin: .zero, size: size).fill()
+        image.draw(in: NSRect(origin: .zero, size: size))
+        NSGraphicsContext.restoreGraphicsState()
+        try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path))
+        print("Preview: \(path)")
     }
 
     @MainActor

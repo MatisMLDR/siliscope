@@ -11,6 +11,7 @@ struct SystemSnapshot: Sendable {
     var frequencies: FrequencySnapshot
     var storage: StorageSnapshot?
     var fans: [FanReading] = []
+    var throttling = ThrottlingSnapshot()
 }
 
 struct ProcessesSnapshot: Sendable {
@@ -26,19 +27,30 @@ private actor Sampler {
     private var simulators = SimulatorSampler()
     private var catalog = ProcessCatalog()
     private let temperatures = TemperatureSampler()
-    private let frequencies = FrequencySampler()
+    private let frequencies: FrequencySampler
     private let storage = StorageSampler()
     private let fans = FanSampler()
+    private let throttling: ThrottlingSampler
+
+    /// `fanless`: the panel shows the Throttling tile, so its measurements are read too.
+    init(fanless: Bool) {
+        frequencies = FrequencySampler(gpuThermalLimit: fanless)
+        throttling = ThrottlingSampler(detailed: fanless)
+    }
 
     func sampleSystem() throws -> SystemSnapshot {
         try Task.checkCancellation()
+        let lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
+        let frequencies = frequencies.sample()
+        let temperatures = temperatures.sample()
         return SystemSnapshot(
             cpu: cpu.sample(), memory: MemorySampler.sample(), gpu: GPUSampler.sample(),
-            temperatures: temperatures.sample(),
-            lowPowerModeEnabled: ProcessInfo.processInfo.isLowPowerModeEnabled,
-            frequencies: frequencies.sample(),
+            temperatures: temperatures,
+            lowPowerModeEnabled: lowPowerMode,
+            frequencies: frequencies,
             storage: storage.sample(),
-            fans: fans.sample()
+            fans: fans.sample(),
+            throttling: throttling.sample(frequencies: frequencies, temperatures: temperatures, lowPowerMode: lowPowerMode)
         )
     }
 
@@ -91,6 +103,7 @@ final class SystemMonitor {
         var frequencies = FrequencySnapshot()
         var storage: StorageSnapshot?
         var fans: [FanReading] = []
+        var throttling = ThrottlingSnapshot()
         var cpuHistory: [Double] = []
         var memoryHistory: [Double] = []
         var gpuHistory: [Double] = []
@@ -111,6 +124,8 @@ final class SystemMonitor {
     var frequencies: FrequencySnapshot { reading(\.frequencies) }
     var storage: StorageSnapshot? { reading(\.storage) }
     var fans: [FanReading] { reading(\.fans) }
+    /// Thermal pressure on every Mac; the measurements and episodes only without fans.
+    var throttling: ThrottlingSnapshot { reading(\.throttling) }
     var cpuHistory: [Double] { reading(\.cpuHistory) }
     var memoryHistory: [Double] { reading(\.memoryHistory) }
     var gpuHistory: [Double] { reading(\.gpuHistory) }
@@ -138,6 +153,8 @@ final class SystemMonitor {
     let fanCount: Int
     /// Decides the tile layout: fixed at launch, so the panel never rearranges itself on the way.
     var hasFans: Bool { fanCount > 0 }
+    /// System readings keep coming: without them, the menu bar must not show an old throttling state.
+    var isSamplingSystem: Bool { systemTask != nil }
 
     /// Saved setting, on by default. Processes are still read only for the open panel.
     var backgroundRefreshEnabled: Bool {
@@ -197,7 +214,7 @@ final class SystemMonitor {
         apps.max { $0.cpu < $1.cpu }
     }
 
-    private let sampler = Sampler()
+    private let sampler: Sampler
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var systemTask: Task<Void, Never>?
     @ObservationIgnored private var processTask: Task<Void, Never>?
@@ -209,6 +226,7 @@ final class SystemMonitor {
         self.defaults = defaults
         self.chip = chip
         self.fanCount = fanCount
+        sampler = Sampler(fanless: fanCount == 0)
         backgroundRefreshEnabled = defaults.object(forKey: Self.backgroundRefreshKey) as? Bool ?? true
         percentScale = defaults.string(forKey: Self.percentScaleKey).flatMap(PercentScale.init) ?? .total
         menuBarStyle = defaults.string(forKey: Self.menuBarStyleKey).flatMap(MenuBarStyle.init) ?? .icon
@@ -236,6 +254,8 @@ final class SystemMonitor {
         guard panelVisible || backgroundRefreshEnabled || liveMenuBar else {
             // The next CPU measurement must leave out the period without readings.
             systemNeedsPriming = true
+            // The status item drops what it can no longer keep up to date (throttling mark).
+            onSystemReading?()
             return
         }
         let interval = panelVisible ? Self.visibleInterval : liveMenuBar ? Self.menuBarInterval : Self.backgroundInterval
@@ -288,6 +308,7 @@ final class SystemMonitor {
             readings.frequencies = snapshot.frequencies
             readings.storage = snapshot.storage
             readings.fans = snapshot.fans
+            readings.throttling = snapshot.throttling
             readings.hasSample = true
             Self.push(snapshot.cpu.total, into: &readings.cpuHistory)
             Self.push(snapshot.memory.fraction, into: &readings.memoryHistory)
