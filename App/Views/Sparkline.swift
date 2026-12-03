@@ -13,7 +13,6 @@ struct Sparkline: View {
             SparklineShape(values: values, capacity: capacity, closed: false)
                 .stroke(color.opacity(0.9), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
         }
-        .animation(.linear(duration: 0.3), value: values)
     }
 }
 

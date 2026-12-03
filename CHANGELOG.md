@@ -12,6 +12,8 @@ All notable changes to Siliscope are documented here. The format follows [Keep a
 ### Changed
 
 - The status line reads the detailed thermal pressure level instead of `ProcessInfo.thermalState`, which puts Moderate and Heavy together and can stay stuck. It says "Performance reduced by heat" from Heavy on
+- The open panel uses five times less CPU (2.5% of a core instead of 12%) and 45 MB instead of 73 MB: the values that change every 2 s (tile values, app list, its bars) are no longer animated
+- With live readings in the menu bar and the panel closed, the clocks and temperatures are read every 10 s instead of every 2 s on Macs with fans, since the menu bar does not show them: about a third less CPU
 
 ## [1.1.0] - 2026-11-26
 

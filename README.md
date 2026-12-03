@@ -72,7 +72,7 @@ Pick what the menu bar shows from the panel's ⋯ menu: the icon alone, the icon
 ### And
 
 - **English and French**, following macOS or chosen in the app.
-- **Light on your Mac**: with the panel closed, about 0.2% of one CPU core with the icon alone, under 1% with live readings in the menu bar.
+- **Light on your Mac**: with the panel closed, about 0.2% of one CPU core with the icon alone, under 1% with live readings in the menu bar; about 2.5% with the panel open.
 - **No network access, no account, no analytics.** Siliscope only reads.
 
 ## Download and install

@@ -31,6 +31,9 @@ private actor Sampler {
     private let storage = StorageSampler()
     private let fans = FanSampler()
     private let throttling: ThrottlingSampler
+    private var sensorsReadAt: ContinuousClock.Instant?
+    private var lastFrequencies = FrequencySnapshot()
+    private var lastTemperatures = TemperatureSnapshot()
 
     /// `fanless`: the panel shows the Throttling tile, so its measurements are read too.
     init(fanless: Bool) {
@@ -38,11 +41,23 @@ private actor Sampler {
         throttling = ThrottlingSampler(detailed: fanless)
     }
 
-    func sampleSystem() throws -> SystemSnapshot {
+    /// `sensorInterval`: read the clocks and the temperatures only once this much time has passed since
+    /// they were last read, and repeat those values in between (nil: every time).
+    func sampleSystem(sensorInterval: Duration? = nil) throws -> SystemSnapshot {
         try Task.checkCancellation()
         let lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
-        let frequencies = frequencies.sample()
-        let temperatures = temperatures.sample()
+        let now = ContinuousClock.now
+        // One second of slack: the readings come with up to 0.5 s of timer tolerance.
+        let due = sensorInterval.map { interval in
+            sensorsReadAt.map { $0.duration(to: now) >= interval - .seconds(1) } ?? true
+        } ?? true
+        if due {
+            lastFrequencies = frequencies.sample()
+            lastTemperatures = temperatures.sample()
+            sensorsReadAt = now
+        }
+        let frequencies = lastFrequencies
+        let temperatures = lastTemperatures
         return SystemSnapshot(
             cpu: cpu.sample(), memory: MemorySampler.sample(), gpu: GPUSampler.sample(),
             temperatures: temperatures,
@@ -259,6 +274,10 @@ final class SystemMonitor {
             return
         }
         let interval = panelVisible ? Self.visibleInterval : liveMenuBar ? Self.menuBarInterval : Self.backgroundInterval
+        // Panel closed, the clocks and temperatures show nowhere on a Mac with fans (the menu bar shows
+        // usage only): read at the background pace, so the panel still opens on values at most 10 s old.
+        // Without fans, the throttling mark needs them at every reading.
+        let sensorInterval: Duration? = panelVisible || !hasFans ? nil : Self.backgroundInterval
         // Panel closed, nothing waits for the reading: lower priority, and wake-ups macOS can coalesce.
         let tolerance: Duration? = panelVisible ? nil : liveMenuBar ? .milliseconds(500) : .seconds(1)
         let needsPriming = systemNeedsPriming || !hasSample
@@ -273,7 +292,7 @@ final class SystemMonitor {
                     try await Task.sleep(for: interval, tolerance: tolerance)
                 }
                 while !Task.isCancelled {
-                    let snapshot = try await sampler.sampleSystem()
+                    let snapshot = try await sampler.sampleSystem(sensorInterval: sensorInterval)
                     try Task.checkCancellation()
                     self?.apply(snapshot)
                     try await Task.sleep(for: interval, tolerance: tolerance)

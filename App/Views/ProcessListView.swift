@@ -71,7 +71,7 @@ struct ProcessListView: View {
                 .padding(.top, 2)
             }
         }
-        .animation(.snappy, value: top.map(\.id))
+        // No animation on reordering: the order changes at almost every reading (Docs/Performance.md).
         .glassBlock()
     }
 }
@@ -101,7 +101,6 @@ private struct ProcessRow: View {
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .fill(LoadLevel(fraction: fraction).color.opacity(0.18))
                     .frame(width: max(proxy.size.width * min(max(fraction, 0), 1), 0))
-                    .animation(.easeOut(duration: 0.4), value: fraction)
             }
         }
     }

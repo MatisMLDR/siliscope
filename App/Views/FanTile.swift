@@ -20,8 +20,6 @@ struct FanTile: View {
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-                .contentTransition(.numericText())
-                .animation(.default, value: speed)
             Text(caption(fans, fraction))
                 .font(.caption2)
                 .foregroundStyle(.secondary)

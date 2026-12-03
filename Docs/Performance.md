@@ -25,10 +25,44 @@ With the panel open, the readings alone were measured without the interface, ove
 3. **Panel closed, the reading loop runs at `utility` priority**, with one second of tolerance on the 10 s tick, so macOS can coalesce the wake-ups. Panel open, the 2 s pace does not change.
 4. **Live menu bar readings.** Every menu bar style except the icon alone keeps the system readings going every 2 s with the panel closed, at `utility` priority with 0.5 s of tolerance, whatever the background refresh setting. Processes are still read only for the open panel or the Processes window. The status item is redrawn from `SystemMonitor.onSystemReading`, without going through the panel's views, so rule 1 still holds. Measured on the installed Release build (Mac17,9, panel closed, `ps -o cputime` over 60 s): 0.12 s of CPU with the icon alone and background refresh on (0.2%), 0.49 s with "Icon and CPU" (0.8%).
 
+5. **No animation on values that change at every reading.** With the panel open, SwiftUI animations restarted every
+   2 s cost more than everything else, at 120 Hz on a ProMotion screen and under the glass, which is redrawn each
+   frame: rolling digits (`contentTransition(.numericText())`) on the tiles and the fan speed, the process bars, and
+   the reordering of the app list. Shorter animations (0.2 s) cost the same. Kept: color changes between load levels,
+   the storage bar and the simulator list, which change rarely.
+6. **Panel closed, on a Mac with fans, the clocks and temperatures are read at the 10 s pace**, even when the menu bar
+   shows live readings every 2 s: it shows usage only. The readings in between repeat the last values, so the panel
+   still opens on values at most 10 s old, as with the icon alone. Without fans, the throttling mark needs them at
+   every reading. The clocks are the most expensive reading: one `IOReportCreateSamples` costs about 5 ms of CPU,
+   all in the kernel, for the 20 channels the app needs (filtering them gains nothing: every one is used).
+
+## Measurements — December 3, 2026
+
+Same machine, macOS 27.2, installed Release build, `ps -o cputime` over 60 s, `footprint`, idle wake-ups from `top`.
+The panel is opened through System Events.
+
+| Configuration | Before | After |
+| --- | --- | --- |
+| Panel closed, background refresh off | — | 0.00 s (0%), 18 MB |
+| Panel closed, icon alone, background refresh on | 0.06–0.11 s (0.1–0.2%), 21 MB | same |
+| Panel closed, "Icon and CPU" (live every 2 s) | 0.50 s (0.8%) | 0.30 s (0.5%) |
+| Panel closed, graphs (live every 2 s) | 0.59 s (1.0%) | 0.44 s (0.7%) |
+| Panel open | 7.2–8.0 s (12–13%), 73–91 MB, ~40 wake-ups/s | 1.48 s (2.5%), 45 MB, ~2 wake-ups/s |
+
+Panel open, by animation (same binary): all on 7.56 s; all off 1.38 s; without the per-reading animations but with
+the list reordering 4.22 s; without both 1.47 s; per-reading animations shortened to 0.2 s 7.31 s.
+
+CPU time of each reading (Release, `CLOCK_THREAD_CPUTIME_ID`, median): clocks (IOReport) 5.0 ms, with the GPU power
+controller (Mac without fans) 5.0 ms, temperatures 0.8 ms, fans 0.13 ms, GPU usage 0.11 ms, CPU and memory under
+0.05 ms each, thermal pressure and throttling 0.013 ms. Panel open only: processes 8.8 ms (plus `ps` in its own
+process), simulators 0.7 ms. What is left with the icon alone and nothing read (0.06–0.1 s a minute) is AppKit
+redrawing the status item's copies (`-[NSStatusItem _updateReplicants]`).
+
 ## Verification
 
 - `MonitorLifecycleChecks --require-clocks`:
   - panel closed, a background tick grows the history without notifying the observed views, which are notified as soon as the panel opens;
+  - with live menu bar readings on a Mac with fans, three readings in a row hold at most one new clock reading;
   - the paces, the setting and cancellation are unchanged;
   - a menu bar style with readings gives a reading every 2 s with the panel closed and the background refresh off; the icon alone gives none.
 - `TemperatureChecks --require-sensors`:

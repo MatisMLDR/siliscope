@@ -120,11 +120,20 @@ struct MonitorLifecycleChecks {
         try await Task.sleep(for: .milliseconds(2700))
         precondition(monitor.cpuHistory.count > liveNext, "Menu bar readings every 2 s while the panel is closed")
         precondition(statusItem.fired, "The status item hears about each reading")
+        // The menu bar shows usage only: on a Mac with fans, the clocks and temperatures are read at the
+        // 10 s pace, the readings in between repeat them. Three readings in a row hold at most one new one.
+        var intervals: Set<Double> = []
+        for _ in 0..<3 {
+            let count = monitor.cpuHistory.count
+            try await waitUntil { monitor.cpuHistory.count > count }
+            intervals.insert(monitor.frequencies.interval ?? -1)
+        }
+        precondition(!monitor.hasFans || intervals.count <= 2, "Panel closed: clocks read at the 10 s pace only")
         monitor.menuBarStyle = .icon
         let iconHistory = monitor.cpuHistory
         try await Task.sleep(for: .milliseconds(2700))
         precondition(monitor.cpuHistory == iconHistory, "Icon only, refresh off: no reading while closed")
-        print("OK: live menu bar readings every 2 s, none for the icon alone.")
+        print("OK: live menu bar readings every 2 s, clocks and temperatures every 10 s, none for the icon alone.")
         monitor.stop()
         let stoppedHistory = monitor.cpuHistory
         try await Task.sleep(for: .milliseconds(800))

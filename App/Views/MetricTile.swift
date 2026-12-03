@@ -26,13 +26,13 @@ struct MetricTile: View {
                 .labelStyle(.titleAndIcon)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
+            // Not animated: the value changes at every reading, and animating it every 2 s costs more
+            // than everything else in the open panel (Docs/Performance.md).
             Text(value)
                 .font(.system(size: 21, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-                .contentTransition(.numericText())
-                .animation(.default, value: value)
             Text(caption)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
