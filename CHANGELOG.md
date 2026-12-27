@@ -4,6 +4,21 @@ All notable changes to Siliscope are documented here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-27
+
+### Added
+
+- History window (`History…` in the `⋯` menu, or click any tile in the panel) with interactive charts for CPU, RAM, GPU, fans and storage across 15 min, 1h, 6h, 24h and 7d. Records a compact 3-tier history (up to 7 days, under 300 KB in memory) persisted to `~/Library/Application Support/Siliscope/history.bin` off the main thread, with a button to clear it
+- Per-process GPU utilization in the Processes window (via `IOAccelerator` `IOUserClient` entries, covering both user and system processes such as `WindowServer` and `SimMetalHost` without root), with a GPU trend curve in the row details and summary cards
+- GPU sort option in the panel app list, and CPU/GPU percentages in both the panel app list and the Processes window now follow the chosen percentage scale (out of 100% of the whole chip or per core)
+
+### Changed
+
+- Lower CPU and GPU overhead across the app: `Sparkline` renders fill and stroke in a single `Canvas` pass, `HistoryView` downsamples curves while preserving peaks and sleep gaps and separates the hover overlay from the static plot, and per-reading animations are disabled
+- Menu bar updates skip redundant redraws and tooltips when the visible text or curve has not changed, and live updates pause when the Processes or History window is minimized (or when History is occluded)
+- Sampler and syscall hygiene: cached `IOAccelerator`, `hw.memsize`/`hw.pagesize`, chip temperature catalogs and HID services, reused CPU tick buffer, zero-allocation frequency decoding, per-PID `proc_pidpath` caching, bounded `IconCache`, and a shared process list between `ProcessSampler` and `SimulatorSampler`
+- Command lines for selected processes are read off the main thread and cached per PID, and app list sorting breaks ties by ID to avoid unnecessary row churn
+
 ## [1.2.0] - 2026-12-03
 
 ### Added
