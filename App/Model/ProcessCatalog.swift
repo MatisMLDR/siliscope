@@ -43,6 +43,7 @@ struct ProcessGroup: Identifiable, Sendable {
     var path: String
     var simulator: SimulatorUsage?
     var cpu: Double = 0
+    var gpu: Double = 0
     var memory: UInt64 = 0
     /// From the highest CPU use to the lowest.
     var processes: [ProcessUsage] = []
@@ -98,6 +99,7 @@ struct ProcessCatalog {
             }
             guard var group = groups[key] else { continue }
             group.cpu += process.cpu
+            group.gpu += process.gpu
             group.memory += process.memory
             group.processes.append(process)
             group.userOwned = group.userOwned && process.uid == currentUID
@@ -108,7 +110,7 @@ struct ProcessCatalog {
         }
         return groups.values.map { group in
             var group = group
-            group.processes.sort { ($0.cpu, $0.memory, $1.id) > ($1.cpu, $1.memory, $0.id) }
+            group.processes.sort { ($0.cpu, $0.gpu, $0.memory, $1.id) > ($1.cpu, $1.gpu, $1.memory, $0.id) }
             return group
         }
     }

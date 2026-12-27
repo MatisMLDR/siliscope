@@ -14,9 +14,14 @@ struct SiliscopeApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindowDelegate {
     private let monitor = SystemMonitor()
+    private let historyState = HistoryWindowState()
     private var statusItem: NSStatusItem?
     private let popover = NSPopover()
     private var processWindow: NSWindow?
+    private var historyWindow: NSWindow?
+    private var lastMenuBarKey: MenuBarRenderer.CacheKey?
+    private var lastToolTip: String?
+    private var sleepObserver: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Variable length: the readings styles are wider than the icon.
@@ -37,16 +42,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         popover.delegate = self
         let controller = NSHostingController(rootView: PanelView(
             monitor: monitor,
-            openProcesses: { [weak self] in self?.showProcesses() }
+            openProcesses: { [weak self] in self?.showProcesses() },
+            openHistory: { [weak self] metric in self?.showHistory(metric) }
         ))
         controller.sizingOptions = [.preferredContentSize]
         popover.contentViewController = controller
+
+        // Flush history cleanly before Mac sleeps so buffered points are never lost.
+        sleepObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.willSleepNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.monitor.flushHistory() }
+        }
     }
 
     private func updateStatusItem() {
         guard let button = statusItem?.button else { return }
-        button.image = MenuBarRenderer.image(for: monitor)
-        button.toolTip = MenuBarRenderer.toolTip(for: monitor)
+        // Only redraw and assign `button.image` when the visible menu bar content actually changed:
+        // avoids redundant NSStatusItem replicant updates across displays every 2 s / 10 s.
+        let key = MenuBarRenderer.cacheKey(for: monitor)
+        if key != lastMenuBarKey {
+            lastMenuBarKey = key
+            button.image = MenuBarRenderer.image(for: monitor)
+        }
+        let tip = MenuBarRenderer.toolTip(for: monitor)
+        if tip != lastToolTip {
+            lastToolTip = tip
+            button.toolTip = tip
+        }
     }
 
     @objc private func togglePanel() {
@@ -71,7 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             window.delegate = self
             processWindow = window
         }
-        // The detailed readings run only while the window is open.
+        // The detailed readings run only while the window is visible.
         monitor.processWindowVisible = true
         NSApp.activate()
         processWindow?.makeKeyAndOrderFront(nil)
@@ -79,9 +104,64 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         processWindow?.orderFrontRegardless()
     }
 
+    private func showHistory(_ metric: HistoryMetric?) {
+        popover.performClose(nil)
+        historyState.selection = metric
+        if historyWindow == nil {
+            let window = NSWindow(contentViewController: NSHostingController(rootView: HistoryView(monitor: monitor, state: historyState)))
+            window.title = String(localized: "History")
+            window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+            window.isReleasedWhenClosed = false
+            window.contentMinSize = NSSize(width: 820, height: 580)
+            window.setContentSize(NSSize(width: 1020, height: 680))
+            window.center()
+            window.setFrameAutosaveName("History")
+            window.delegate = self
+            historyWindow = window
+        }
+        withTransaction(\.disablesAnimations, true) {
+            monitor.historyWindowVisible = true
+        }
+        NSApp.activate()
+        historyWindow?.makeKeyAndOrderFront(nil)
+        historyWindow?.orderFrontRegardless()
+    }
+
     func windowWillClose(_ notification: Notification) {
-        if (notification.object as? NSWindow) === processWindow {
+        guard let window = notification.object as? NSWindow else { return }
+        if window === processWindow {
             monitor.processWindowVisible = false
+        } else if window === historyWindow {
+            monitor.historyWindowVisible = false
+        }
+    }
+
+    func windowDidMiniaturize(_ notification: Notification) {
+        updateWindowVisibility(for: notification.object as? NSWindow, visible: false)
+    }
+
+    func windowDidDeminiaturize(_ notification: Notification) {
+        updateWindowVisibility(for: notification.object as? NSWindow, visible: true)
+    }
+
+    func windowDidChangeOcclusionState(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window === historyWindow else { return }
+        let visible = window.isVisible && !window.isMiniaturized && window.occlusionState.contains(.visible)
+        updateWindowVisibility(for: window, visible: visible)
+    }
+
+    private func updateWindowVisibility(for window: NSWindow?, visible: Bool) {
+        guard let window else { return }
+        if window === processWindow {
+            monitor.processWindowVisible = visible
+        } else if window === historyWindow {
+            if visible && !monitor.historyWindowVisible {
+                withTransaction(\.disablesAnimations, true) {
+                    monitor.historyWindowVisible = true
+                }
+            } else {
+                monitor.historyWindowVisible = visible
+            }
         }
     }
 
@@ -98,6 +178,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        if let sleepObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(sleepObserver)
+        }
         monitor.stop()
     }
 }

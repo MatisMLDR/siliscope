@@ -9,6 +9,8 @@ struct AppUsage: Identifiable, Sendable {
     var bundlePath: String?
     /// Percent of one core (100 = one full core), as in Activity Monitor.
     var cpu: Double = 0
+    /// Percent of GPU time (100 = full GPU wall-clock time), as in Activity Monitor.
+    var gpu: Double = 0
     var memory: UInt64 = 0
 }
 
@@ -26,6 +28,7 @@ struct ProcessUsage: Identifiable, Sendable {
     var group: String
     var startedAt: Date?
     var cpu: Double = 0
+    var gpu: Double = 0
     var memory: UInt64 = 0
 }
 
@@ -35,9 +38,25 @@ struct ProcessSample: Sendable {
 }
 
 struct ProcessSampler {
+    private struct CachedPath {
+        let startedAt: TimeInterval
+        let path: String
+    }
+
+    private struct CachedDeniedPath {
+        let parent: pid_t
+        let uid: uid_t
+        let name: String
+        let path: String
+    }
+
     private var previousTimes: [pid_t: UInt64] = [:]
     private var previousStamp: UInt64 = 0
     private var displayNames: [String: String] = [:]
+    /// Cached `proc_pidpath` results for alive PIDs: eliminates ~600 syscalls every 2 s.
+    private var ownedPaths: [pid_t: CachedPath] = [:]
+    private var deniedPaths: [pid_t: CachedDeniedPath] = [:]
+    private let gpuSampler = ProcessGPUSampler()
     private let timebase: mach_timebase_info_data_t
 
     init() {
@@ -47,20 +66,31 @@ struct ProcessSampler {
     }
 
     mutating func reset() {
-        previousTimes = [:]
+        previousTimes.removeAll(keepingCapacity: true)
         previousStamp = 0
+        gpuSampler.reset()
     }
 
-    /// CPU is measured between two calls: the first call after `reset()` returns 0% everywhere.
+    /// CPU and GPU are measured between two calls: the first call after `reset()` returns 0% everywhere.
     mutating func sample() -> ProcessSample {
         let stamp = DispatchTime.now().uptimeNanoseconds
         let elapsed = previousStamp == 0 ? 0 : Double(stamp - previousStamp)
+        let gpuByPID = gpuSampler.sample()
+
+        let allPIDs = LibProc.allPIDs()
         var times: [pid_t: UInt64] = [:]
+        times.reserveCapacity(allPIDs.count)
+        var nextOwnedPaths: [pid_t: CachedPath] = [:]
+        nextOwnedPaths.reserveCapacity(ownedPaths.count)
+        var nextDeniedPaths: [pid_t: CachedDeniedPath] = [:]
+        nextDeniedPaths.reserveCapacity(deniedPaths.count)
         var groups: [String: AppUsage] = [:]
+        groups.reserveCapacity(allPIDs.count / 2)
         var processes: [ProcessUsage] = []
+        processes.reserveCapacity(allPIDs.count)
         var denied: [pid_t] = []
 
-        for pid in LibProc.allPIDs() {
+        for pid in allPIDs {
             guard let usage = LibProc.rusage(of: pid) else {
                 denied.append(pid)
                 continue
@@ -72,8 +102,20 @@ struct ProcessSampler {
                 cpu = Double(time - before) / elapsed * 100
             }
             let info = LibProc.bsdInfo(of: pid)
+            let path: String
+            if let startedAt = info?.startedAt.timeIntervalSince1970 {
+                if let cached = ownedPaths[pid], cached.startedAt == startedAt {
+                    path = cached.path
+                } else {
+                    path = LibProc.path(of: pid)
+                }
+                nextOwnedPaths[pid] = CachedPath(startedAt: startedAt, path: path)
+            } else {
+                path = LibProc.path(of: pid)
+            }
             add(ProcessUsage(id: pid, parent: info?.parent ?? 0, uid: info?.uid ?? getuid(), name: info?.name ?? "",
-                             path: "", group: "", startedAt: info?.startedAt, cpu: cpu, memory: usage.ri_phys_footprint),
+                             path: path, group: "", startedAt: info?.startedAt, cpu: cpu,
+                             gpu: gpuByPID[pid] ?? 0, memory: usage.ri_phys_footprint),
                 to: &groups, processes: &processes)
         }
 
@@ -81,14 +123,25 @@ struct ProcessSampler {
         if !denied.isEmpty {
             let deniedSet = Set(denied)
             let now = Date.now
-            for entry in Self.psEntries() where deniedSet.contains(entry.pid) {
-                add(ProcessUsage(id: entry.pid, parent: entry.parent, uid: entry.uid, name: entry.name, path: "", group: "",
-                                 startedAt: entry.elapsed.map { now.addingTimeInterval(-$0) }, cpu: entry.cpu, memory: entry.memory),
+            for entry in Self.psEntries(matching: deniedSet) {
+                let path: String
+                if let cached = deniedPaths[entry.pid],
+                   cached.parent == entry.parent, cached.uid == entry.uid, cached.name == entry.name {
+                    path = cached.path
+                } else {
+                    path = LibProc.path(of: entry.pid)
+                }
+                nextDeniedPaths[entry.pid] = CachedDeniedPath(parent: entry.parent, uid: entry.uid, name: entry.name, path: path)
+                add(ProcessUsage(id: entry.pid, parent: entry.parent, uid: entry.uid, name: entry.name, path: path, group: "",
+                                 startedAt: entry.elapsed.map { now.addingTimeInterval(-$0) }, cpu: entry.cpu,
+                                 gpu: gpuByPID[entry.pid] ?? 0, memory: entry.memory),
                     to: &groups, processes: &processes)
             }
         }
 
         previousTimes = times
+        ownedPaths = nextOwnedPaths
+        deniedPaths = nextDeniedPaths
         previousStamp = stamp
         return ProcessSample(apps: Array(groups.values), processes: processes)
     }
@@ -96,7 +149,7 @@ struct ProcessSampler {
     private mutating func add(_ process: ProcessUsage, to groups: inout [String: AppUsage], processes: inout [ProcessUsage]) {
         var process = process
         let pid = process.id
-        let path = LibProc.path(of: pid)
+        let path = process.path
         let key: String
         var bundlePath: String?
         if let range = path.range(of: ".app/") {
@@ -121,9 +174,9 @@ struct ProcessSampler {
             groups[key] = AppUsage(id: key, name: name, bundlePath: bundlePath)
         }
         groups[key]?.cpu += process.cpu
+        groups[key]?.gpu += process.gpu
         groups[key]?.memory += process.memory
 
-        process.path = path
         process.group = key
         if process.name.isEmpty {
             process.name = path.isEmpty ? "Process \(pid)" : (path as NSString).lastPathComponent
@@ -180,7 +233,9 @@ struct ProcessSampler {
         let name: String
     }
 
-    private static func psEntries() -> [PSEntry] {
+    /// Parses only lines whose PID is in `deniedSet`, skipping field splitting for the majority of
+    /// processes that libproc already read.
+    private static func psEntries(matching deniedSet: Set<pid_t>) -> [PSEntry] {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/ps")
         process.arguments = ["-Aceo", "pid=,ppid=,uid=,pcpu=,rss=,etime=,comm="]
@@ -192,17 +247,23 @@ struct ProcessSampler {
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
 
-        return String(decoding: data, as: UTF8.self).split(separator: "\n").compactMap { line in
-            let fields = line.split(separator: " ", maxSplits: 6, omittingEmptySubsequences: true)
-            guard fields.count == 7,
-                  let pid = pid_t(fields[0]),
-                  let parent = pid_t(fields[1]),
-                  let uid = uid_t(fields[2]),
-                  let cpu = Double(fields[3]),
-                  let rssKB = UInt64(fields[4])
-            else { return nil }
-            return PSEntry(pid: pid, parent: parent, uid: uid, cpu: cpu, memory: rssKB * 1024,
-                           elapsed: elapsedSeconds(fields[5]), name: fields[6].trimmingCharacters(in: .whitespaces))
+        var entries: [PSEntry] = []
+        entries.reserveCapacity(deniedSet.count)
+        for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
+            let trimmed = line.drop(while: { $0 == " " })
+            guard let firstSpace = trimmed.firstIndex(of: " "),
+                  let pid = pid_t(trimmed[..<firstSpace]),
+                  deniedSet.contains(pid) else { continue }
+            let fields = trimmed[firstSpace...].split(separator: " ", maxSplits: 5, omittingEmptySubsequences: true)
+            guard fields.count == 6,
+                  let parent = pid_t(fields[0]),
+                  let uid = uid_t(fields[1]),
+                  let cpu = Double(fields[2]),
+                  let rssKB = UInt64(fields[3])
+            else { continue }
+            entries.append(PSEntry(pid: pid, parent: parent, uid: uid, cpu: cpu, memory: rssKB * 1024,
+                                   elapsed: elapsedSeconds(fields[4]), name: fields[5].trimmingCharacters(in: .whitespaces)))
         }
+        return entries
     }
 }

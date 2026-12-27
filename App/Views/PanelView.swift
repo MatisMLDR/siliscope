@@ -3,12 +3,13 @@ import SwiftUI
 struct PanelView: View {
     let monitor: SystemMonitor
     var openProcesses: @MainActor () -> Void = {}
+    var openHistory: @MainActor (HistoryMetric?) -> Void = { _ in }
 
     var body: some View {
         let simulators = monitor.simulators ?? []
         GlassEffectContainer(spacing: Metrics.spacing) {
             VStack(spacing: Metrics.spacing) {
-                HeaderBar(monitor: monitor, openProcesses: openProcesses)
+                HeaderBar(monitor: monitor, openProcesses: openProcesses, openHistory: openHistory)
                 tiles
                 statusBanner
                 if !simulators.isEmpty {
@@ -17,6 +18,9 @@ struct PanelView: View {
                 // One app less per simulator row: the panel keeps its height (PanelLayoutChecks).
                 ProcessListView(apps: monitor.apps,
                                 rowCount: ProcessListView.maximumRows - SimulatorListView.rowCount(for: simulators.count),
+                                percentScale: monitor.percentScale,
+                                cpuCores: monitor.chip.cpuCores,
+                                gpuCores: monitor.chip.gpuCores,
                                 openProcesses: openProcesses)
                 MacLoadView(monitor: monitor)
             }
@@ -32,17 +36,18 @@ struct PanelView: View {
     private var tiles: some View {
         VStack(spacing: Metrics.spacing) {
             HStack(spacing: Metrics.spacing) {
-                cpuTile
-                ramTile
-                gpuTile
+                cpuTile.clickableTile { openHistory(.cpu) }
+                ramTile.clickableTile { openHistory(.memory) }
+                gpuTile.clickableTile { openHistory(.gpu) }
             }
             HStack(spacing: Metrics.spacing) {
-                storageTile
+                storageTile.clickableTile { openHistory(.storage) }
                 if monitor.hasFans {
-                    FanTile(monitor: monitor)
+                    FanTile(monitor: monitor).clickableTile { openHistory(.fans) }
                 } else {
                     ThrottlingTile(throttling: monitor.throttling, hasSample: monitor.hasSample,
                                    coreTitle: monitor.chip.clusters.first?.title ?? "CPU")
+                        .clickableTile { openHistory(nil) }
                 }
             }
         }

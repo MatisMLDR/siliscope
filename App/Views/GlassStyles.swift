@@ -67,4 +67,36 @@ extension View {
             .frame(width: Metrics.contentWidth)
             .glassEffect(.regular, in: .rect(cornerRadius: Metrics.blockRadius))
     }
+
+    /// Makes a metric tile clickable without altering its geometry or re-triggering glass blur on ticks.
+    func clickableTile(action: @escaping @MainActor () -> Void) -> some View {
+        modifier(ClickableTileModifier(action: action))
+    }
+}
+
+private struct ClickableTileModifier: ViewModifier {
+    let action: @MainActor () -> Void
+    @State private var hovered = false
+
+    func body(content: Content) -> some View {
+        Button(action: action) {
+            content
+                .overlay {
+                    if hovered {
+                        RoundedRectangle(cornerRadius: Metrics.tileRadius)
+                            .strokeBorder(.primary.opacity(0.22), lineWidth: 1)
+                            .allowsHitTesting(false)
+                    }
+                }
+        }
+        .buttonStyle(TilePressStyle())
+        .onHover { hovered = $0 }
+    }
+}
+
+private struct TilePressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.84 : 1)
+    }
 }

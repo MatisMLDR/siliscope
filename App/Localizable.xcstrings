@@ -31,6 +31,16 @@
         }
       }
     },
+    "%@ free · %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ libres · %2$@"
+          }
+        }
+      }
+    },
     "%@ GB" : {
       "comment" : "Gigabytes",
       "localizations" : {
@@ -124,6 +134,16 @@
         }
       }
     },
+    "%@ used · %@ free" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ utilisés · %2$@ libres"
+          }
+        }
+      }
+    },
     "%@ · −%@" : {
       "localizations" : {
         "fr" : {
@@ -201,6 +221,126 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld"
+          }
+        }
+      }
+    },
+    "%lld fans" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@fans@"
+          },
+          "substitutions" : {
+            "fans" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg fan"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg fans"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@fans@"
+          },
+          "substitutions" : {
+            "fans" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg ventilateur"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg ventilateurs"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld GPU cores" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@cores@"
+          },
+          "substitutions" : {
+            "cores" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg GPU core"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg GPU cores"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@cores@"
+          },
+          "substitutions" : {
+            "cores" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg cœur GPU"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg cœurs GPU"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -287,12 +427,12 @@
         }
       }
     },
-    "%lld · %lld processes · CPU %@" : {
+    "%lld · %lld proc. · CPU %@ · GPU %@" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$lld · %2$lld processus · CPU %3$@"
+            "value" : "%1$lld · %2$lld proc. · CPU %3$@ · GPU %4$@"
           }
         }
       }
@@ -315,6 +455,71 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$lld h %2$lld min"
+          }
+        }
+      }
+    },
+    "0–100%" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "0–100 %"
+          }
+        }
+      }
+    },
+    "15 min" : {
+      "comment" : "History range",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "15 min"
+          }
+        }
+      }
+    },
+    "1h" : {
+      "comment" : "History range",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 h"
+          }
+        }
+      }
+    },
+    "24h" : {
+      "comment" : "History range",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "24 h"
+          }
+        }
+      }
+    },
+    "6h" : {
+      "comment" : "History range",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "6 h"
+          }
+        }
+      }
+    },
+    "7d" : {
+      "comment" : "History range",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "7 j"
           }
         }
       }
@@ -390,6 +595,16 @@
         }
       }
     },
+    "All saved CPU, RAM, GPU, fan and storage history will be removed." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tout l’historique enregistré pour le CPU, la RAM, le GPU, les ventilateurs et le stockage sera supprimé."
+          }
+        }
+      }
+    },
     "Another user's process: macOS does not allow ending it from here" : {
       "localizations" : {
         "fr" : {
@@ -450,6 +665,16 @@
         }
       }
     },
+    "Average" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moyenne"
+          }
+        }
+      }
+    },
     "avg. %@" : {
       "localizations" : {
         "fr" : {
@@ -460,12 +685,92 @@
         }
       }
     },
+    "avg. %@ · max %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "moy. %1$@ · max %2$@"
+          }
+        }
+      }
+    },
     "Background" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Arrière-plan"
+          }
+        }
+      }
+    },
+    "Background refresh is off. Enable it in the ⋯ menu to record history while the panel is closed." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’actualisation en arrière-plan est désactivée. Active-la dans le menu ⋯ pour enregistrer l’historique quand le panneau est fermé."
+          }
+        }
+      }
+    },
+    "Background refresh is off: recorded only while the panel or this window is open." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualisation en arrière-plan désactivée : enregistrement uniquement quand le panneau ou cette fenêtre est ouvert."
+          }
+        }
+      }
+    },
+    "Change" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Variation"
+          }
+        }
+      }
+    },
+    "Chip Temperature" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Température de la puce"
+          }
+        }
+      }
+    },
+    "Clear History" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Effacer l’historique"
+          }
+        }
+      }
+    },
+    "Clear recorded history" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Effacer l’historique enregistré"
+          }
+        }
+      }
+    },
+    "Clear recorded history?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Effacer l’historique enregistré ?"
           }
         }
       }
@@ -570,6 +875,26 @@
         }
       }
     },
+    "CPU Temperature" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Température CPU"
+          }
+        }
+      }
+    },
+    "CPU Usage" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilisation CPU"
+          }
+        }
+      }
+    },
     "CPU, RAM and GPU Graphs" : {
       "localizations" : {
         "fr" : {
@@ -597,6 +922,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pression thermique critique"
+          }
+        }
+      }
+    },
+    "Current" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actuel"
           }
         }
       }
@@ -631,6 +966,16 @@
         }
       }
     },
+    "Fan Speed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vitesse des ventilateurs"
+          }
+        }
+      }
+    },
     "Fans" : {
       "localizations" : {
         "fr" : {
@@ -661,6 +1006,16 @@
         }
       }
     },
+    "Free" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Libre"
+          }
+        }
+      }
+    },
     "Full-load clock of %@ on this Mac: %@." : {
       "localizations" : {
         "fr" : {
@@ -681,12 +1036,42 @@
         }
       }
     },
+    "GPU" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GPU"
+          }
+        }
+      }
+    },
     "GPU slowed down" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "GPU ralenti"
+          }
+        }
+      }
+    },
+    "GPU Temperature" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Température GPU"
+          }
+        }
+      }
+    },
+    "GPU Usage" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilisation GPU"
           }
         }
       }
@@ -708,6 +1093,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Élevée"
+          }
+        }
+      }
+    },
+    "History" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Historique"
+          }
+        }
+      }
+    },
+    "History…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Historique…"
           }
         }
       }
@@ -852,6 +1257,26 @@
         }
       }
     },
+    "max %@ rpm" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "max %@ tr/min"
+          }
+        }
+      }
+    },
+    "Max Speed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vitesse max"
+          }
+        }
+      }
+    },
     "measuring" : {
       "localizations" : {
         "fr" : {
@@ -922,12 +1347,52 @@
         }
       }
     },
+    "Memory Usage" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilisation mémoire"
+          }
+        }
+      }
+    },
     "Menu Bar" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Barre des menus"
+          }
+        }
+      }
+    },
+    "Metric" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mesure"
+          }
+        }
+      }
+    },
+    "min %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "min %@"
+          }
+        }
+      }
+    },
+    "Min / Max" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Min / Max"
           }
         }
       }
@@ -978,6 +1443,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucune application gourmande"
+          }
+        }
+      }
+    },
+    "No History Yet" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun historique"
           }
         }
       }
@@ -1044,6 +1519,26 @@
         }
       }
     },
+    "of %@ · %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sur %1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "of %@ · max %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sur %1$@ · max %2$@"
+          }
+        }
+      }
+    },
     "Oldest process started %@" : {
       "localizations" : {
         "fr" : {
@@ -1070,6 +1565,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sur %@"
+          }
+        }
+      }
+    },
+    "Overview" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vue d’ensemble"
+          }
+        }
+      }
+    },
+    "Peak" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pic"
           }
         }
       }
@@ -1235,12 +1750,42 @@
         }
       }
     },
+    "Range" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Période"
+          }
+        }
+      }
+    },
     "Reads the system stats every 10 seconds in the background." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Relève les statistiques système toutes les 10 secondes en arrière-plan."
+          }
+        }
+      }
+    },
+    "Recorded every 10 s in the background, every 2 s while open · Kept for up to 7 days." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistré toutes les 10 s en arrière-plan, toutes les 2 s fenêtre ouverte · Conservé jusqu’à 7 jours."
+          }
+        }
+      }
+    },
+    "Recorded every 2 s in the background and while open · Kept for up to 7 days." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistré toutes les 2 s en arrière-plan et fenêtre ouverte · Conservé jusqu’à 7 jours."
           }
         }
       }
@@ -1255,12 +1800,22 @@
         }
       }
     },
-    "Refreshed every 2 s while this window is open. CPU in %% of one core (100%% = one full core, %@ for the whole Mac). Memory: real footprint, as in Activity Monitor." : {
+    "Refreshed every 2 s while this window is open. CPU and GPU out of %@ of the whole chip. Memory: real footprint, as in Activity Monitor." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Actualisé toutes les 2 s tant que cette fenêtre est ouverte. CPU en %% d’un cœur (100 %% = un cœur plein, %@ pour tout le Mac). Mémoire : empreinte réelle, comme Moniteur d’activité."
+            "value" : "Actualisé toutes les 2 s tant que cette fenêtre est ouverte. CPU et GPU sur %@ de la puce entière. Mémoire : empreinte réelle, comme Moniteur d’activité."
+          }
+        }
+      }
+    },
+    "Refreshed every 2 s while this window is open. CPU and GPU per core (100%% = one core, max %@). Memory: real footprint, as in Activity Monitor." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualisé toutes les 2 s tant que cette fenêtre est ouverte. CPU et GPU par cœur (100 %% = un cœur, max %@). Mémoire : empreinte réelle, comme Moniteur d’activité."
           }
         }
       }
@@ -1281,6 +1836,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Comme macOS"
+          }
+        }
+      }
+    },
+    "Scale" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Échelle"
           }
         }
       }
@@ -1456,6 +2021,16 @@
         }
       }
     },
+    "Siliscope is recording system stats. Curves will appear here after the first readings." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siliscope enregistre les statistiques système. Les courbes apparaîtront ici après les premiers relevés."
+          }
+        }
+      }
+    },
     "simctl failed (%d)" : {
       "localizations" : {
         "fr" : {
@@ -1526,6 +2101,16 @@
         }
       }
     },
+    "Span: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durée : %@"
+          }
+        }
+      }
+    },
     "Started" : {
       "localizations" : {
         "fr" : {
@@ -1586,12 +2171,52 @@
         }
       }
     },
+    "Storage Used" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stockage utilisé"
+          }
+        }
+      }
+    },
+    "Swap Used" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swap utilisé"
+          }
+        }
+      }
+    },
+    "sys %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sys %@"
+          }
+        }
+      }
+    },
     "System" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Système"
+          }
+        }
+      }
+    },
+    "Temperature" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Température"
           }
         }
       }
@@ -1786,6 +2411,16 @@
         }
       }
     },
+    "Used" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilisé"
+          }
+        }
+      }
+    },
     "User" : {
       "localizations" : {
         "fr" : {
@@ -1796,12 +2431,42 @@
         }
       }
     },
+    "user %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "util. %@"
+          }
+        }
+      }
+    },
+    "user %@ · sys %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "util. %1$@ · sys %2$@"
+          }
+        }
+      }
+    },
     "Very high thermal pressure" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pression thermique très élevée"
+          }
+        }
+      }
+    },
+    "Zoom" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoom"
           }
         }
       }

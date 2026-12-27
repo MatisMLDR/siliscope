@@ -4,6 +4,7 @@ import SwiftUI
 struct HeaderBar: View {
     @Bindable var monitor: SystemMonitor
     var openProcesses: @MainActor () -> Void = {}
+    var openHistory: @MainActor (HistoryMetric?) -> Void = { _ in }
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var language = AppLanguage.current
 
@@ -14,6 +15,7 @@ struct HeaderBar: View {
                 .help("Time since startup")
             Spacer(minLength: 0)
             Menu {
+                Button("History…") { openHistory(nil) }
                 Button("All Processes…", action: openProcesses)
                 Divider()
                 Picker("CPU and GPU percentages", selection: $monitor.percentScale) {

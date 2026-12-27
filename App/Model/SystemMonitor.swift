@@ -23,6 +23,7 @@ struct ProcessesSnapshot: Sendable {
 /// Every reading happens here, off the main thread.
 private actor Sampler {
     private var cpu = CPUSampler()
+    private let gpu = GPUSampler()
     private var processes = ProcessSampler()
     private var simulators = SimulatorSampler()
     private var catalog = ProcessCatalog()
@@ -59,7 +60,7 @@ private actor Sampler {
         let frequencies = lastFrequencies
         let temperatures = lastTemperatures
         return SystemSnapshot(
-            cpu: cpu.sample(), memory: MemorySampler.sample(), gpu: GPUSampler.sample(),
+            cpu: cpu.sample(), memory: MemorySampler.sample(), gpu: gpu.sample(),
             temperatures: temperatures,
             lowPowerModeEnabled: lowPowerMode,
             frequencies: frequencies,
@@ -73,7 +74,8 @@ private actor Sampler {
     func sampleProcesses(detailed: Bool, foregroundApps: Set<pid_t>) throws -> ProcessesSnapshot {
         try Task.checkCancellation()
         let sample = processes.sample()
-        let simulators = simulators.sample()
+        // Share the already-read process list (CPU, GPU, memory, paths) instead of calling libproc twice.
+        let simulators = simulators.sample(from: sample.processes)
         let groups = detailed ? catalog.groups(processes: sample.processes, simulators: simulators, foregroundApps: foregroundApps) : nil
         return ProcessesSnapshot(apps: sample.apps, simulators: simulators, groups: groups)
     }
@@ -90,7 +92,6 @@ private actor Sampler {
         processes.reset()
         _ = processes.sample()
         simulators.reset()
-        _ = simulators.sample()
     }
 }
 
@@ -152,12 +153,17 @@ final class SystemMonitor {
     var uptime: TimeInterval { reading(\.uptime) }
     var hasSample: Bool { reading(\.hasSample) }
 
+    /// Multi-tier time-series history (up to 7 days). Always updated on every system reading; views
+    /// observe `historyRevision` instead, which only increments while the History window is visible.
+    @ObservationIgnored let historyStore: HistoryStore
+    private(set) var historyRevision: UInt64 = 0
+
     private(set) var simulatorsShuttingDown: Set<String> = []
     /// simctl's message for each simulator whose last shutdown failed, by UDID.
     private(set) var simulatorErrors: [String: String] = [:]
     /// Processes window: every process, grouped; empty while the window is closed.
     private(set) var processGroups: [ProcessGroup] = []
-    /// CPU (in % of one core) and memory of each group since the window opened.
+    /// CPU (in % of one core), GPU and memory of each group since the window opened.
     private(set) var processTrends: [String: ProcessTrend] = [:]
 
     let chipName = Sysctl.string("machdep.cpu.brand_string") ?? "Mac"
@@ -176,7 +182,7 @@ final class SystemMonitor {
         didSet {
             guard backgroundRefreshEnabled != oldValue else { return }
             defaults.set(backgroundRefreshEnabled, forKey: Self.backgroundRefreshKey)
-            if !panelVisible {
+            if !isShowingSystemUI {
                 restartSystemSampling(refreshImmediately: backgroundRefreshEnabled)
             }
         }
@@ -194,7 +200,7 @@ final class SystemMonitor {
             guard menuBarStyle != oldValue else { return }
             defaults.set(menuBarStyle.rawValue, forKey: Self.menuBarStyleKey)
             onSystemReading?()
-            if !panelVisible {
+            if !isShowingSystemUI {
                 restartSystemSampling(refreshImmediately: true)
             }
         }
@@ -214,6 +220,15 @@ final class SystemMonitor {
         }
     }
 
+    var historyWindowVisible = false {
+        didSet {
+            guard historyWindowVisible != oldValue else { return }
+            // Keep the closed panel dormant: History observes only `historyRevision`.
+            if historyWindowVisible { historyRevision &+= 1 }
+            restartSystemSampling(refreshImmediately: historyWindowVisible)
+        }
+    }
+
     var processWindowVisible = false {
         didSet {
             guard processWindowVisible != oldValue else { return }
@@ -229,6 +244,8 @@ final class SystemMonitor {
         apps.max { $0.cpu < $1.cpu }
     }
 
+    private var isShowingSystemUI: Bool { panelVisible || historyWindowVisible }
+
     private let sampler: Sampler
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var systemTask: Task<Void, Never>?
@@ -237,10 +254,18 @@ final class SystemMonitor {
     @ObservationIgnored private var systemNeedsPriming = true
     @ObservationIgnored private var stopped = false
 
-    init(defaults: UserDefaults = .standard, chip: ChipInfo = .current, fanCount: Int = FanSampler.count()) {
+    init(
+        defaults: UserDefaults = .standard,
+        chip: ChipInfo = .current,
+        fanCount: Int = FanSampler.count(),
+        historyURL: URL? = nil
+    ) {
         self.defaults = defaults
         self.chip = chip
         self.fanCount = fanCount
+        // Persist history only for the real bundled app with standard defaults, or an explicit URL.
+        let resolvedHistoryURL = historyURL ?? (defaults === UserDefaults.standard ? HistoryStore.defaultStorageURL : nil)
+        historyStore = HistoryStore(storageURL: resolvedHistoryURL)
         sampler = Sampler(fanless: fanCount == 0)
         backgroundRefreshEnabled = defaults.object(forKey: Self.backgroundRefreshKey) as? Bool ?? true
         percentScale = defaults.string(forKey: Self.percentScaleKey).flatMap(PercentScale.init) ?? .total
@@ -259,29 +284,40 @@ final class SystemMonitor {
         processTask?.cancel()
         systemTask = nil
         processTask = nil
+        historyStore.flushSynchronously()
+    }
+
+    func flushHistory() {
+        historyStore.flushSynchronously()
+    }
+
+    func clearHistory() {
+        historyStore.clear()
+        historyRevision &+= 1
     }
 
     private func restartSystemSampling(refreshImmediately: Bool) {
         systemTask?.cancel()
         systemTask = nil
         guard !stopped else { return }
+        let activeUI = isShowingSystemUI
         let liveMenuBar = menuBarStyle.showsReadings
-        guard panelVisible || backgroundRefreshEnabled || liveMenuBar else {
+        guard activeUI || backgroundRefreshEnabled || liveMenuBar else {
             // The next CPU measurement must leave out the period without readings.
             systemNeedsPriming = true
             // The status item drops what it can no longer keep up to date (throttling mark).
             onSystemReading?()
             return
         }
-        let interval = panelVisible ? Self.visibleInterval : liveMenuBar ? Self.menuBarInterval : Self.backgroundInterval
-        // Panel closed, the clocks and temperatures show nowhere on a Mac with fans (the menu bar shows
-        // usage only): read at the background pace, so the panel still opens on values at most 10 s old.
+        let interval = activeUI ? Self.visibleInterval : liveMenuBar ? Self.menuBarInterval : Self.backgroundInterval
+        // Panel & History closed, clocks and temperatures show nowhere on a Mac with fans (the menu bar
+        // shows usage only): read at the background pace, so opening shows values at most 10 s old.
         // Without fans, the throttling mark needs them at every reading.
-        let sensorInterval: Duration? = panelVisible || !hasFans ? nil : Self.backgroundInterval
-        // Panel closed, nothing waits for the reading: lower priority, and wake-ups macOS can coalesce.
-        let tolerance: Duration? = panelVisible ? nil : liveMenuBar ? .milliseconds(500) : .seconds(1)
+        let sensorInterval: Duration? = activeUI || !hasFans ? nil : Self.backgroundInterval
+        // Background: lower priority, and wake-ups macOS can coalesce.
+        let tolerance: Duration? = activeUI ? nil : liveMenuBar ? .milliseconds(500) : .seconds(1)
         let needsPriming = systemNeedsPriming || !hasSample
-        systemTask = Task(priority: panelVisible ? nil : .utility) { [weak self, sampler] in
+        systemTask = Task(priority: activeUI ? nil : .utility) { [weak self, sampler] in
             do {
                 if needsPriming {
                     try await sampler.primeCPU()
@@ -318,6 +354,7 @@ final class SystemMonitor {
 
     private func apply(_ snapshot: SystemSnapshot) {
         let hasFans = self.hasFans
+        let now = Date.now.timeIntervalSince1970
         updateReadings { readings in
             readings.cpu = snapshot.cpu
             readings.memory = snapshot.memory
@@ -336,6 +373,10 @@ final class SystemMonitor {
                 Self.push(FanReading.averageFraction(snapshot.fans) ?? 0, into: &readings.fanHistory)
             }
             readings.uptime = ProcessInfo.processInfo.systemUptime
+        }
+        historyStore.record(HistoryPoint.from(snapshot, at: now))
+        if historyWindowVisible {
+            historyRevision &+= 1
         }
         onSystemReading?()
     }
@@ -400,9 +441,10 @@ final class SystemMonitor {
         guard processWindowVisible, let groups = snapshot.groups else { return }
         processGroups = groups
         var trends: [String: ProcessTrend] = [:]
+        trends.reserveCapacity(groups.count)
         for group in groups {
             var trend = processTrends[group.id] ?? ProcessTrend()
-            trend.record(cpu: group.cpu, memory: group.memory)
+            trend.record(cpu: group.cpu, gpu: group.gpu, memory: group.memory)
             trends[group.id] = trend
         }
         processTrends = trends
@@ -441,6 +483,18 @@ enum PercentScale: String, CaseIterable, Sendable {
         guard self == .perCore, let cores, cores > 0 else { return 1 }
         return cores
     }
+
+    /// Converts a per-process CPU percentage (stored in % of one core) to the selected scale.
+    func processCPU(_ perCorePercent: Double, cores: Int) -> Double {
+        guard self == .total, cores > 0 else { return perCorePercent }
+        return perCorePercent / Double(cores)
+    }
+
+    /// Converts a per-process GPU percentage (stored in % of total GPU time, 0...100) to the selected scale.
+    func processGPU(_ totalPercent: Double, cores: Int?) -> Double {
+        guard self == .perCore, let cores, cores > 0 else { return totalPercent }
+        return totalPercent * Double(cores)
+    }
 }
 
 struct ProcessTrend: Sendable {
@@ -448,13 +502,16 @@ struct ProcessTrend: Sendable {
     static let length = 60
 
     private(set) var cpu: [Double] = []
+    private(set) var gpu: [Double] = []
     private(set) var memory: [UInt64] = []
 
-    mutating func record(cpu value: Double, memory bytes: UInt64) {
+    mutating func record(cpu value: Double, gpu gpuValue: Double = 0, memory bytes: UInt64) {
         cpu.append(value)
+        gpu.append(gpuValue)
         memory.append(bytes)
         if cpu.count > Self.length {
             cpu.removeFirst(cpu.count - Self.length)
+            gpu.removeFirst(gpu.count - Self.length)
             memory.removeFirst(memory.count - Self.length)
         }
     }

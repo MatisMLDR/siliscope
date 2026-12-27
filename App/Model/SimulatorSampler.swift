@@ -14,6 +14,8 @@ struct SimulatorUsage: Identifiable, Sendable {
     var bootedAt: Date?
     /// Percent of one core (100 = one full core), like the apps.
     var cpu: Double = 0
+    /// Percent of GPU time (100 = full GPU wall-clock time), like the apps.
+    var gpu: Double = 0
     var memory: UInt64 = 0
     var processCount = 0
     /// Processes credited to the simulator, Metal hosts included.
@@ -66,7 +68,66 @@ struct SimulatorSampler {
         previousStamp = 0
     }
 
-    /// CPU is measured between two calls: the first call after `reset()` returns 0% everywhere.
+    /// Fast path shared with `ProcessSampler`: reuses the already-read processes, paths, CPU, GPU and
+    /// memory, eliminating duplicate `allPIDs`, `bsdInfo` and `rusage` syscalls on every 2 s tick.
+    mutating func sample(from processes: [ProcessUsage]) -> [SimulatorUsage] {
+        let alive = Set(processes.map(\.id))
+        deviceDirectories = deviceDirectories.filter { alive.contains($0.key) }
+
+        var simulators: [SimulatorUsage] = []
+        var byPID: [pid_t: ProcessUsage] = [:]
+        byPID.reserveCapacity(processes.count)
+        var children: [pid_t: [pid_t]] = [:]
+        for process in processes {
+            byPID[process.id] = process
+            children[process.parent, default: []].append(process.id)
+        }
+
+        var members: [Member] = []
+        for process in processes where process.name == "launchd_sim" {
+            guard let directory = deviceDirectory(of: process.id) else { continue }
+            let udid = (directory as NSString).lastPathComponent
+            let device = device(udid: udid, directory: directory)
+            let index = simulators.count
+            simulators.append(SimulatorUsage(
+                id: udid, name: device.name, runtime: device.runtime,
+                deviceSetPath: (directory as NSString).deletingLastPathComponent,
+                bootedAt: process.startedAt
+            ))
+            var stack = [process.id]
+            while let pid = stack.popLast() {
+                members.append(Member(pid: pid, simulator: index))
+                stack.append(contentsOf: children[pid] ?? [])
+            }
+        }
+        guard !simulators.isEmpty else { return [] }
+
+        let names = simulators.map(\.name)
+        for process in processes {
+            guard let index = Self.metalHostOwner(processName: process.name, deviceNames: names) else { continue }
+            members.append(Member(pid: process.id, simulator: index))
+        }
+
+        var apps = Array(repeating: Set<String>(), count: simulators.count)
+        for member in members {
+            guard let process = byPID[member.pid] else { continue }
+            simulators[member.simulator].cpu += process.cpu
+            simulators[member.simulator].gpu += process.gpu
+            simulators[member.simulator].memory += process.memory
+            simulators[member.simulator].processCount += 1
+            simulators[member.simulator].pids.append(member.pid)
+            if let app = Self.installedAppName(path: process.path) {
+                apps[member.simulator].insert(app)
+            }
+        }
+        for index in simulators.indices {
+            simulators[index].apps = apps[index].sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        }
+        return simulators.sorted { $0.memory > $1.memory }
+    }
+
+    /// Standalone reading (used by `SimulatorChecks`): CPU is measured between two calls, so the first
+    /// call after `reset()` returns 0% everywhere.
     mutating func sample() -> [SimulatorUsage] {
         let stamp = DispatchTime.now().uptimeNanoseconds
         let elapsed = previousStamp == 0 ? 0 : Double(stamp - previousStamp)

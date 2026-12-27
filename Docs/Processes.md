@@ -15,13 +15,13 @@ The name never decides the sorting.
 
 ## Reading
 
-The same readings as the panel, every 2 s, only while the window or the panel is open. For the user's own processes, everything comes from libproc (parent, start, kernel name, command line through `KERN_PROCARGS2`); for root's, `ps` gives parent, user, CPU, resident memory and age (`etime`), without a command line. The trends (CPU, memory) cover the last 2 minutes since the window opened and are cleared when it closes. AppKit's list of apps is read at most every 10 s (~20 ms on the main thread).
+The same readings as the panel, every 2 s, only while the window or the panel is open. For the user's own processes, everything comes from libproc (parent, start, kernel name, command line through `KERN_PROCARGS2`); for root's, `ps` gives parent, user, CPU, resident memory and age (`etime`), without a command line. Per-process GPU utilization comes from `IOAccelerator` child `IOUserClient` entries (`AppUsage` → `accumulatedGPUTime`), covering both user and system processes (such as `WindowServer` and `SimMetalHost`) without root. Process paths are cached per alive PID, and `SimulatorSampler` reuses the already-read process list rather than calling libproc twice. The trends (CPU, GPU, memory) cover the last 2 minutes since the window opened and are cleared when it closes. AppKit's list of apps is read at most every 10 s (~20 ms on the main thread).
 
 The table is sorted by column with ties broken by ID: without that, hundreds of rows at 0% change order on every reading and the table redraws everything.
 
 ## Details and actions
 
-The details of a row show CPU, memory, number of processes, age of the oldest one, trends, and the list of processes. For the selected process: PID, user, start, the "Launched by" chain up to launchd, command line.
+The details of a row show CPU, GPU, memory, number of processes, age of the oldest one, trends, and the list of processes. For the selected process: PID, user, start, the "Launched by" chain up to launchd, command line (read off the main thread and cached per PID).
 
 - "Terminate" sends SIGTERM and "Force Quit" SIGKILL, after confirmation, only for the user's own processes, never Siliscope or launchd;
 - "Quit App" goes through `NSRunningApplication.terminate()`, like ⌘Q;

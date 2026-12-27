@@ -17,6 +17,9 @@ struct MonitorLifecycleChecks {
         precondition(monitor.percentScale == .total, "Percentages out of 100% by default")
         precondition(PercentScale.total.factor(cores: 18) == 1 && PercentScale.perCore.factor(cores: 18) == 18)
         precondition(PercentScale.perCore.factor(cores: nil) == 1, "GPU without a core count: stay out of 100%")
+        precondition(PercentScale.total.processCPU(900, cores: 18) == 50 && PercentScale.perCore.processCPU(900, cores: 18) == 900)
+        precondition(PercentScale.total.processGPU(31, cores: 20) == 31 && PercentScale.perCore.processGPU(31, cores: 20) == 620)
+        precondition(PercentScale.perCore.processGPU(31, cores: nil) == 31, "GPU without core count stays out of 100%")
         // Without a localized bundle, the formats are the English ones.
         precondition(Fmt.percent(0.5) == "50%" && Fmt.percent(0.5, scale: 18) == "900%")
         precondition(Fmt.percent(1, scale: 18) == "1,800%", Fmt.percent(1, scale: 18))

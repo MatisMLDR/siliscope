@@ -34,6 +34,7 @@ struct CPUSampler {
     }
 
     private var previous: [Ticks] = []
+    private var current: [Ticks] = []
 
     /// Load since the last call. The first call only primes the counters.
     mutating func sample() -> CPUSnapshot {
@@ -54,28 +55,31 @@ struct CPUSampler {
         }
 
         let states = Int(CPU_STATE_MAX)
-        let current = (0..<Int(cpuCount)).map { core in
-            Ticks(
-                user: UInt32(bitPattern: info[core * states + Int(CPU_STATE_USER)]),
-                system: UInt32(bitPattern: info[core * states + Int(CPU_STATE_SYSTEM)]),
-                idle: UInt32(bitPattern: info[core * states + Int(CPU_STATE_IDLE)]),
-                nice: UInt32(bitPattern: info[core * states + Int(CPU_STATE_NICE)])
-            )
+        let cores = Int(cpuCount)
+        current.removeAll(keepingCapacity: true)
+        current.reserveCapacity(cores)
+        for core in 0..<cores {
+            let base = core * states
+            current.append(Ticks(
+                user: UInt32(bitPattern: info[base + Int(CPU_STATE_USER)]),
+                system: UInt32(bitPattern: info[base + Int(CPU_STATE_SYSTEM)]),
+                idle: UInt32(bitPattern: info[base + Int(CPU_STATE_IDLE)]),
+                nice: UInt32(bitPattern: info[base + Int(CPU_STATE_NICE)])
+            ))
         }
-        defer { previous = current }
+        defer { swap(&previous, &current) }
         guard previous.count == current.count else { return CPUSnapshot() }
 
         var snapshot = CPUSnapshot()
         var userSum = 0.0, systemSum = 0.0, allSum = 0.0
-        for (now, before) in zip(current, previous) {
+        for index in 0..<cores {
+            let now = current[index], before = previous[index]
             let user = Double(now.user &- before.user) + Double(now.nice &- before.nice)
             let system = Double(now.system &- before.system)
             let idle = Double(now.idle &- before.idle)
-            let all = user + system + idle
-            snapshot.perCore.append(all > 0 ? (user + system) / all : 0)
             userSum += user
             systemSum += system
-            allSum += all
+            allSum += user + system + idle
         }
         if allSum > 0 {
             snapshot.user = userSum / allSum

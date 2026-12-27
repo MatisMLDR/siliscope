@@ -19,10 +19,13 @@ struct MemorySnapshot: Sendable {
 }
 
 enum MemorySampler {
+    /// Fixed at boot: read once instead of calling sysctl on every reading.
+    private static let totalBytes = UInt64(Sysctl.integer("hw.memsize") ?? 0)
+    private static let pageSize = UInt64(Sysctl.integer("hw.pagesize") ?? 16384)
+
     static func sample() -> MemorySnapshot {
         var snapshot = MemorySnapshot()
-        snapshot.total = UInt64(Sysctl.integer("hw.memsize") ?? 0)
-        let pageSize = UInt64(Sysctl.integer("hw.pagesize") ?? 16384)
+        snapshot.total = totalBytes
 
         var stats = vm_statistics64()
         var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64_data_t>.stride / MemoryLayout<integer_t>.stride)

@@ -166,21 +166,11 @@ enum FrequencyDecoder {
         for state in states {
             let ticks = Double(state.ticks)
             total += ticks
-            let name = state.name.uppercased()
-            if ["IDLE", "OFF", "DOWN"].contains(name) { continue }
+            if isIdleStateName(state.name) { continue }
             guard ticks > 0 else { continue }
             active += ticks
-            let index: Int?
-            if name.hasPrefix("V"), let separator = name.firstIndex(of: "P"),
-               Int(name[name.index(after: separator)...]) != nil {
-                index = Int(name[name.index(after: name.startIndex)..<separator])
-            } else if name.hasPrefix("P") {
-                index = Int(name.dropFirst())
-            } else {
-                index = nil
-            }
             // A future label can be active or not: never invent its activity.
-            guard let index else { return nil }
+            guard let index = parseStateIndex(state.name) else { return nil }
             // A known P/V state without a decodable frequency is still an active state.
             guard table.indices.contains(index), table[index] > 0 else {
                 frequencyKnown = false
@@ -190,6 +180,52 @@ enum FrequencyDecoder {
         }
         guard total > 0 else { return nil }
         return Residency(active: active, total: total, weightedMHz: frequencyKnown ? weighted : nil)
+    }
+
+    /// Zero-allocation ASCII case-insensitive check for `"IDLE"`, `"OFF"`, `"DOWN"`.
+    private static func isIdleStateName(_ name: String) -> Bool {
+        func equalsASCII(_ target: StaticString) -> Bool {
+            let utf8 = name.utf8
+            guard utf8.count == target.utf8CodeUnitCount else { return false }
+            return target.withUTF8Buffer { expected in
+                var i = utf8.startIndex
+                for byte in expected {
+                    var c = utf8[i]
+                    if c >= 97 && c <= 122 { c -= 32 }
+                    if c != byte { return false }
+                    i = utf8.index(after: i)
+                }
+                return true
+            }
+        }
+        return equalsASCII("IDLE") || equalsASCII("OFF") || equalsASCII("DOWN")
+    }
+
+    /// Zero-allocation parser for `"P<n>"` and `"V<n>P<m>"` (case-insensitive ASCII).
+    private static func parseStateIndex(_ name: String) -> Int? {
+        let utf8 = name.utf8
+        guard let first = utf8.first else { return nil }
+        let upperFirst = (first >= 97 && first <= 122) ? first - 32 : first
+        if upperFirst == 80 { // 'P'
+            return parseDigits(utf8.dropFirst())
+        }
+        if upperFirst == 86 { // 'V'
+            let rest = utf8.dropFirst()
+            guard let sep = rest.firstIndex(where: { $0 == 80 || $0 == 112 }) else { return nil } // 'P' or 'p'
+            guard parseDigits(rest[rest.index(after: sep)...]) != nil else { return nil }
+            return parseDigits(rest[..<sep])
+        }
+        return nil
+    }
+
+    private static func parseDigits(_ bytes: Substring.UTF8View) -> Int? {
+        guard !bytes.isEmpty else { return nil }
+        var value = 0
+        for byte in bytes {
+            guard byte >= 48 && byte <= 57 else { return nil }
+            value = value * 10 + Int(byte - 48)
+        }
+        return value
     }
 
     static func domain(_ readings: [Residency], expectedCount: Int, table: [Double]) -> ClockDomainSnapshot {

@@ -68,9 +68,19 @@ struct TemperatureReading: Identifiable, Sendable {
 /// Owned by the Sampler actor only. The private interfaces stay optional.
 final class TemperatureSampler {
     private let smc = SMCReader()
-    private let chipName = Sysctl.string("machdep.cpu.brand_string") ?? ""
+    private let chipName: String
+    private let catalog: TemperatureCatalog
+    private let sortedCatalogKeys: [String]
     private var hid: HIDTemperatureReader?
     private var initializedHID = false
+
+    init() {
+        let name = Sysctl.string("machdep.cpu.brand_string") ?? ""
+        chipName = name
+        let built = TemperatureCatalog(chipName: name)
+        catalog = built
+        sortedCatalogKeys = built.entries.keys.sorted()
+    }
 
     /// `inventory`: also reads every SMC sensor found and every HID service, for the checks'
     /// diagnostics. No view shows this inventory: without it, only the sensors behind the summaries
@@ -84,7 +94,8 @@ final class TemperatureSampler {
         }
         // SMC inventory once per connection; only the values are read after that.
         let discovered = inventory ? smc.temperatureKeys() : []
-        var snapshot = Self.readTemperatures(chipName: chipName, discoveredKeys: discovered,
+        var snapshot = Self.readTemperatures(catalog: catalog, sortedCatalogKeys: sortedCatalogKeys,
+                                             discoveredKeys: discovered,
                                              hid: { [hid] wanted in
                                                  guard let hid else { return [:] }
                                                  return inventory ? hid.sample() : hid.sample(wanted)
@@ -106,8 +117,18 @@ final class TemperatureSampler {
                                  hid: (_ wanted: (String) -> Bool) -> [String: Double],
                                  read: (String) -> Double?) -> TemperatureSnapshot {
         let catalog = TemperatureCatalog(chipName: chipName)
-        let keys = Set(discoveredKeys + Array(catalog.entries.keys))
-        let smcSensors = keys.sorted().compactMap { key -> TemperatureReading? in
+        return readTemperatures(catalog: catalog, sortedCatalogKeys: catalog.entries.keys.sorted(),
+                                discoveredKeys: discoveredKeys, hid: hid, read: read)
+    }
+
+    private static func readTemperatures(catalog: TemperatureCatalog, sortedCatalogKeys: [String],
+                                         discoveredKeys: [String],
+                                         hid: (_ wanted: (String) -> Bool) -> [String: Double],
+                                         read: (String) -> Double?) -> TemperatureSnapshot {
+        let keys: [String] = discoveredKeys.isEmpty
+            ? sortedCatalogKeys
+            : Set(discoveredKeys + sortedCatalogKeys).sorted()
+        let smcSensors = keys.compactMap { key -> TemperatureReading? in
             guard key.hasPrefix("T"), let value = read(key), valid(value) else { return nil }
             let entry = catalog.entries[key]
             return TemperatureReading(key: key, name: entry?.name ?? "Sensor \(key)",
@@ -284,8 +305,14 @@ private final class HIDTemperatureReader {
     typealias Property = @convention(c) (AnyObject, CFString) -> Unmanaged<CFTypeRef>?
     typealias Event = @convention(c) (AnyObject, Int64, Int32, Int64) -> Unmanaged<AnyObject>?
     typealias Value = @convention(c) (AnyObject, Int32) -> Double
+    private struct CachedService {
+        let service: AnyObject
+        let name: String
+    }
+
     private let library: UnsafeMutableRawPointer
     private var client: AnyObject?
+    private var cachedServices: [CachedService]?
     private let services: Services
     private let property: Property
     private let event: Event
@@ -311,22 +338,46 @@ private final class HIDTemperatureReader {
         match(client, ["PrimaryUsagePage": 0xff00, "PrimaryUsage": 5] as CFDictionary)
     }
 
-    deinit { client = nil; dlclose(library) }
+    deinit { cachedServices = nil; client = nil; dlclose(library) }
 
-    /// `wanted`: names to read, all by default. The name is cheap; the event is an IPC round trip.
+    /// `wanted`: names to read, all by default. The service list and product names are cached so
+    /// steady-state readings perform only the IPC event calls for the needed sensors.
     func sample(_ wanted: (String) -> Bool = { _ in true }) -> [String: Double] {
-        guard let client, let services = services(client)?.takeRetainedValue() else { return [:] }
+        if cachedServices == nil { refreshServices() }
+        let (readings, attempted) = readCached(wanted)
+        if !readings.isEmpty || attempted == 0 { return readings }
+        // Every matching cached service failed (e.g. after sleep/wake): refresh once and retry.
+        refreshServices()
+        return readCached(wanted).readings
+    }
+
+    private func refreshServices() {
+        guard let client, let list = services(client)?.takeRetainedValue() else {
+            cachedServices = nil
+            return
+        }
+        let productKey = "Product" as CFString
+        var result: [CachedService] = []
+        for service in list as [AnyObject] {
+            guard let name = property(service, productKey)?.takeRetainedValue() as? String else { continue }
+            result.append(CachedService(service: service, name: name))
+        }
+        cachedServices = result
+    }
+
+    private func readCached(_ wanted: (String) -> Bool) -> (readings: [String: Double], attempted: Int) {
+        guard let cachedServices else { return ([:], 0) }
         var readings: [String: Double] = [:]
-        for service in services as [AnyObject] {
-            guard let name = property(service, "Product" as CFString)?.takeRetainedValue() as? String,
-                  wanted(name),
-                  let event = event(service, 15, 0, 0)?.takeRetainedValue() else { continue }
+        var attempted = 0
+        for entry in cachedServices where wanted(entry.name) {
+            attempted += 1
+            guard let event = event(entry.service, 15, 0, 0)?.takeRetainedValue() else { continue }
             let celsius = value(event, 15 << 16)
             guard TemperatureSampler.valid(celsius) else { continue }
             // Same label: one value, the hottest, with no double count.
-            readings[name] = max(readings[name] ?? celsius, celsius)
+            readings[entry.name] = max(readings[entry.name] ?? celsius, celsius)
         }
-        return readings
+        return (readings, attempted)
     }
 }
 

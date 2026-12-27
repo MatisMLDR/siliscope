@@ -97,4 +97,71 @@ enum Fmt {
         guard let megahertz, megahertz.isFinite, megahertz > 0 else { return frequency(nil) }
         return String(format: "%.2f / %.2f GHz", locale: locale, megahertz / 1000, maximum / 1000)
     }
+
+    /// Signed storage change: "+1.2 GB", "−420 MB", "0 MB"
+    static func signedStorageDelta(_ bytes: Int64) -> String {
+        if bytes == 0 { return megabytesLabel("0") }
+        let sign = bytes > 0 ? "+" : "−"
+        let absGB = Double(bytes.magnitude) / 1e9
+        if absGB >= 1000 {
+            let number = String(format: "%.2f", locale: locale, absGB / 1000)
+            return sign + String(localized: "\(number) TB", comment: "Terabytes")
+        }
+        if absGB >= 1 {
+            let number = String(format: "%.1f", locale: locale, absGB)
+            return sign + gigabytesLabel(number)
+        }
+        let number = String(format: "%.0f", locale: locale, absGB * 1000)
+        return sign + megabytesLabel(number)
+    }
+
+    private static let shortTimeFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = locale
+        f.setLocalizedDateFormatFromTemplate("Hm")
+        return f
+    }()
+
+    private static let timeWithSecondsFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = locale
+        f.setLocalizedDateFormatFromTemplate("Hms")
+        return f
+    }()
+
+    private static let weekdayTimeFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = locale
+        f.setLocalizedDateFormatFromTemplate("E Hm")
+        return f
+    }()
+
+    private static let dayTimeFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = locale
+        f.setLocalizedDateFormatFromTemplate("d MMM Hm")
+        return f
+    }()
+
+    static func historyAxisTime(_ timestamp: TimeInterval, range: HistoryRange) -> String {
+        let date = Date(timeIntervalSince1970: timestamp)
+        switch range {
+        case .fifteenMinutes, .oneHour, .sixHours, .twentyFourHours:
+            return shortTimeFormatter.string(from: date)
+        case .sevenDays:
+            return weekdayTimeFormatter.string(from: date)
+        }
+    }
+
+    static func historyTooltipTime(_ timestamp: TimeInterval, range: HistoryRange) -> String {
+        let date = Date(timeIntervalSince1970: timestamp)
+        switch range {
+        case .fifteenMinutes, .oneHour:
+            return timeWithSecondsFormatter.string(from: date)
+        case .sixHours, .twentyFourHours:
+            return shortTimeFormatter.string(from: date)
+        case .sevenDays:
+            return dayTimeFormatter.string(from: date)
+        }
+    }
 }

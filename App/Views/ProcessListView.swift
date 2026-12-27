@@ -3,13 +3,14 @@ import SwiftUI
 
 struct ProcessListView: View {
     enum Sort: String, CaseIterable, Identifiable {
-        case cpu, memory
+        case cpu, memory, gpu
         var id: Self { self }
 
         var label: String {
             switch self {
             case .cpu: "CPU"
             case .memory: String(localized: "Memory")
+            case .gpu: "GPU"
             }
         }
     }
@@ -19,23 +20,35 @@ struct ProcessListView: View {
     let apps: [AppUsage]
     /// Fewer rows while the panel lists simulators, so it keeps its height.
     var rowCount = maximumRows
+    var percentScale: PercentScale = .perCore
+    var cpuCores: Int = 1
+    var gpuCores: Int? = nil
     var openProcesses: (@MainActor () -> Void)?
     @State private var sort: Sort = .cpu
 
     private var top: [AppUsage] {
         let sorted = switch sort {
-        case .cpu: apps.sorted { $0.cpu > $1.cpu }
-        case .memory: apps.sorted { $0.memory > $1.memory }
+        case .cpu:
+            apps.sorted { $0.cpu != $1.cpu ? $0.cpu > $1.cpu : $0.id < $1.id }
+        case .memory:
+            apps.sorted { $0.memory != $1.memory ? $0.memory > $1.memory : $0.id < $1.id }
+        case .gpu:
+            apps.sorted {
+                if $0.gpu != $1.gpu { return $0.gpu > $1.gpu }
+                if $0.cpu != $1.cpu { return $0.cpu > $1.cpu }
+                return $0.id < $1.id
+            }
         }
         return Array(sorted.prefix(rowCount))
     }
 
     var body: some View {
         let top = top
-        // Bar scale: the biggest app, with a floor of one full core for CPU.
+        // Bar scale: the biggest app, with a floor of 100% for CPU and GPU.
         let scale = switch sort {
         case .cpu: max(top.first?.cpu ?? 0, 100)
         case .memory: Double(max(top.first?.memory ?? 0, 1))
+        case .gpu: max(top.first?.gpu ?? 0, 100)
         }
 
         VStack(spacing: 6) {
@@ -54,8 +67,8 @@ struct ProcessListView: View {
                 ForEach(top) { app in
                     ProcessRow(
                         app: app,
-                        value: sort == .cpu ? Fmt.corePercent(app.cpu) : Fmt.bytes(app.memory),
-                        fraction: (sort == .cpu ? app.cpu : Double(app.memory)) / scale
+                        value: value(for: app),
+                        fraction: metric(for: app) / scale
                     )
                 }
             }
@@ -73,6 +86,22 @@ struct ProcessListView: View {
         }
         // No animation on reordering: the order changes at almost every reading (Docs/Performance.md).
         .glassBlock()
+    }
+
+    private func value(for app: AppUsage) -> String {
+        switch sort {
+        case .cpu: Fmt.corePercent(percentScale.processCPU(app.cpu, cores: cpuCores))
+        case .memory: Fmt.bytes(app.memory)
+        case .gpu: Fmt.corePercent(percentScale.processGPU(app.gpu, cores: gpuCores))
+        }
+    }
+
+    private func metric(for app: AppUsage) -> Double {
+        switch sort {
+        case .cpu: app.cpu
+        case .memory: Double(app.memory)
+        case .gpu: app.gpu
+        }
     }
 }
 
@@ -120,11 +149,14 @@ private struct ProcessRow: View {
 
 @MainActor
 enum IconCache {
+    private static let maximumEntries = 256
     private static var icons: [String: NSImage] = [:]
 
     static func icon(forBundle path: String) -> NSImage {
         if let cached = icons[path] { return cached }
+        if icons.count >= maximumEntries { icons.removeAll(keepingCapacity: true) }
         let icon = NSWorkspace.shared.icon(forFile: path)
+        icon.size = NSSize(width: 32, height: 32)
         icons[path] = icon
         return icon
     }

@@ -70,3 +70,27 @@ redrawing the status item's copies (`-[NSStatusItem _updateReplicants]`).
   - on the real Mac, the normal reading uses the same sensors and fields as the full inventory.
 - `Fmt.rpm` with the cached formatter: same output as the old code over 35,786 values.
 - Every other check in `Tests/` passes, and the `PanelLayoutChecks --render` preview shows every line.
+
+## History, per-process GPU and additional optimizations
+
+7. **History window isolated from the panel and from process readings.** `HistoryStore` records a compact 76-byte
+   value struct (`HistoryPoint`, zero heap allocations) into three bounded tiers: fine (1 h, ≤ 1,800 points),
+   1-minute averages + peaks (24 h, ≤ 1,440 buckets), and 15-minute averages + peaks (7 d, ≤ 672 buckets) — under
+   300 KB of RAM for a full week. Disk persistence (`~/Library/Application Support/Siliscope/history.bin`) flushes
+   at most every 5 minutes off the main thread, plus on sleep and termination, so normal ticks perform zero disk I/O.
+   `HistoryView` observes only `historyRevision`, which increments solely while the History window is visible and not
+   occluded; opening History drives 2 s system readings without waking the closed panel and without starting
+   `ProcessSampler` or `ps`.
+8. **GPU-efficient Canvas charts and separated hover overlay.** `Sparkline` draws its fill and stroke in a single
+   `Canvas` pass (halving GPU layers and eliminating `[CGPoint]` allocations). `HistoryView` downsamples curves to
+   180–300 vertices while preserving peaks and sleep gaps, disables per-reading animations, and separates the
+   `Equatable` static plot `Canvas` from the hover crosshair overlay so moving the cursor never re-tessellates paths.
+9. **Menu bar redraw deduplication and window visibility gating.** `MenuBarRenderer.CacheKey` skips `button.image`
+   and `button.toolTip` assignments whenever the visible text/curve did not change, avoiding redundant
+   `NSStatusItem` replicant updates across displays. Both windows pause live updates when minimized, and the History
+   window also pauses when occluded (`windowDidChangeOcclusionState`).
+10. **Sampler and syscall hygiene.** `GPUSampler` caches its `IOAccelerator` service handles; `MemorySampler` caches
+    `hw.memsize` and `hw.pagesize`; `CPUSampler` reuses its tick buffer; `TemperatureSampler` caches its chip catalog,
+    sorted keys and HID service list; `FrequencyDecoder` parses P/V states in zero-allocation ASCII; `ProcessSampler`
+    caches `proc_pidpath` per alive PID, filters `ps` lines before field splitting, reads per-process GPU deltas only
+    while the panel or Processes window is open, and shares its process list with `SimulatorSampler`.

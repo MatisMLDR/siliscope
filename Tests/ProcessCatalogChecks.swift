@@ -44,22 +44,22 @@ struct ProcessCatalogChecks {
         let simulator = SimulatorUsage(id: "UDID", name: "iPhone", runtime: "iOS 27.0", deviceSetPath: "/Devices", pids: [20, 21])
         let processes = [
             ProcessUsage(id: 10, parent: 1, uid: me, name: "node", path: "/opt/homebrew/bin/node", group: "/opt/homebrew/bin/node",
-                         startedAt: Date(timeIntervalSince1970: 200), cpu: 5, memory: 100),
+                         startedAt: Date(timeIntervalSince1970: 200), cpu: 5, gpu: 2.5, memory: 100),
             ProcessUsage(id: 11, parent: 10, uid: me, name: "node", path: "/opt/homebrew/bin/node", group: "/opt/homebrew/bin/node",
-                         startedAt: Date(timeIntervalSince1970: 100), cpu: 20, memory: 50),
+                         startedAt: Date(timeIntervalSince1970: 100), cpu: 20, gpu: 7.5, memory: 50),
             ProcessUsage(id: 12, parent: 1, uid: 0, name: "logd", path: "/usr/libexec/logd", group: "/usr/libexec/logd", cpu: 1, memory: 10),
             ProcessUsage(id: 20, parent: 1, uid: me, name: "launchd_sim", path: "/sim/launchd_sim", group: "/sim/launchd_sim", cpu: 2, memory: 30),
-            ProcessUsage(id: 21, parent: 20, uid: me, name: "SpringBoard", path: "/sim/SpringBoard", group: "/sim/SpringBoard", cpu: 3, memory: 40),
+            ProcessUsage(id: 21, parent: 20, uid: me, name: "SpringBoard", path: "/sim/SpringBoard", group: "/sim/SpringBoard", cpu: 3, gpu: 12.0, memory: 40),
         ]
         let groups = Dictionary(uniqueKeysWithValues: catalog.groups(processes: processes, simulators: [simulator]).map { ($0.id, $0) })
         precondition(groups.count == 3, "node, logd and the simulator")
         let node = groups["/opt/homebrew/bin/node"]!
-        precondition(node.kind == .background && node.cpu == 25 && node.memory == 150 && node.userOwned)
+        precondition(node.kind == .background && node.cpu == 25 && node.gpu == 10 && node.memory == 150 && node.userOwned)
         precondition(node.processes.map(\.id) == [11, 10], "Processes sorted by CPU")
         precondition(node.startedAt == Date(timeIntervalSince1970: 100), "The group dates from its oldest process")
         precondition(groups["/usr/libexec/logd"]!.kind == .system && !groups["/usr/libexec/logd"]!.userOwned)
         let sim = groups["simulator:UDID"]!
-        precondition(sim.kind == .simulator && sim.name == "iPhone" && sim.processes.count == 2 && sim.memory == 70,
+        precondition(sim.kind == .simulator && sim.name == "iPhone" && sim.processes.count == 2 && sim.gpu == 12 && sim.memory == 70,
                      "A simulator's processes form a single row")
         print("OK: app, background, system and simulator sorting.")
 
@@ -96,7 +96,7 @@ struct ProcessCatalogChecks {
         try await waitUntil { !monitor.processGroups.isEmpty }
         precondition(!monitor.apps.isEmpty, "The window alone is enough to read the processes")
         try await Task.sleep(for: .milliseconds(2300))
-        precondition(monitor.processTrends.values.contains { $0.cpu.count >= 2 }, "Trends build up while the window is open")
+        precondition(monitor.processTrends.values.contains { $0.cpu.count >= 2 && $0.gpu.count >= 2 }, "Trends build up while the window is open")
         monitor.panelVisible = true
         monitor.panelVisible = false
         try await Task.sleep(for: .milliseconds(2300))

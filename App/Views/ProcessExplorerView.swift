@@ -32,6 +32,7 @@ struct ProcessExplorerView: View {
         let now = Date.now
         func key(_ group: ProcessGroup) -> Double {
             switch comparator.keyPath {
+            case \ProcessGroup.gpu: group.gpu
             case \ProcessGroup.memory: Double(group.memory)
             case \ProcessGroup.processCount: Double(group.processes.count)
             case \ProcessGroup.age: group.startedAt.map { now.timeIntervalSince($0) } ?? 0
@@ -58,14 +59,15 @@ struct ProcessExplorerView: View {
 
     var body: some View {
         let rows = rows
-        let processes = Dictionary(monitor.processGroups.flatMap(\.processes).map { ($0.id, $0) }) { first, _ in first }
+        let selectedGroup = selection.flatMap { id in monitor.processGroups.first { $0.id == id } }
         VStack(alignment: .leading, spacing: 14) {
             toolbar
             summary
             HStack(alignment: .top, spacing: 14) {
                 table(rows)
                 Group {
-                    if let group = monitor.processGroups.first(where: { $0.id == selection }) {
+                    if let group = selectedGroup {
+                        let processes = Dictionary(monitor.processGroups.flatMap(\.processes).map { ($0.id, $0) }) { first, _ in first }
                         ProcessGroupDetail(group: group, trend: monitor.processTrends[group.id] ?? ProcessTrend(),
                                            processes: processes, monitor: monitor)
                             .id(group.id)
@@ -74,17 +76,36 @@ struct ProcessExplorerView: View {
                                                description: Text("Select a row to see its processes, what launched them and their command line."))
                     }
                 }
-                .frame(width: 400)
+                .frame(width: 416)
                 .frame(maxHeight: .infinity, alignment: .top)
                 .background(.quaternary.opacity(0.35), in: .rect(cornerRadius: 12))
             }
             .frame(maxHeight: .infinity)
-            Text("Refreshed every 2 s while this window is open. CPU in % of one core (100% = one full core, \(Fmt.percent(1, scale: monitor.logicalCores)) for the whole Mac). Memory: real footprint, as in Activity Monitor.")
+            Text(footerNote)
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
         .padding(20)
-        .frame(minWidth: 1000, minHeight: 640)
+        .frame(minWidth: 1040, minHeight: 640)
+    }
+
+    private var footerNote: String {
+        switch monitor.percentScale {
+        case .total:
+            return String(localized: "Refreshed every 2 s while this window is open. CPU and GPU out of \(Fmt.percent(1)) of the whole chip. Memory: real footprint, as in Activity Monitor.")
+        case .perCore:
+            var maxima = ["CPU \(Fmt.percent(1, scale: monitor.chip.cpuCores))"]
+            if let gpuCores = monitor.chip.gpuCores { maxima.append("GPU \(Fmt.percent(1, scale: gpuCores))") }
+            return String(localized: "Refreshed every 2 s while this window is open. CPU and GPU per core (100% = one core, max \(maxima.joined(separator: ", "))). Memory: real footprint, as in Activity Monitor.")
+        }
+    }
+
+    private func formatCPU(_ raw: Double) -> String {
+        Fmt.corePercent(monitor.percentScale.processCPU(raw, cores: monitor.chip.cpuCores))
+    }
+
+    private func formatGPU(_ raw: Double) -> String {
+        Fmt.corePercent(monitor.percentScale.processGPU(raw, cores: monitor.chip.gpuCores))
     }
 
     private var toolbar: some View {
@@ -126,15 +147,17 @@ struct ProcessExplorerView: View {
         let processCount = groups.reduce(0) { $0 + $1.processes.count }
         let memory = groups.reduce(0) { $0 + $1.memory }
         let cpu = groups.reduce(0) { $0 + $1.cpu }
+        let gpu = groups.reduce(0) { $0 + $1.gpu }
         return VStack(alignment: .leading, spacing: 3) {
             Label(kind.pluralLabel, systemImage: kind.symbol)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
             Text(Fmt.bytes(memory)).font(.title3.weight(.semibold)).monospacedDigit()
-            Text("\(groups.count) · \(processCount) processes · CPU \(Fmt.corePercent(cpu))")
+            Text("\(groups.count) · \(processCount) proc. · CPU \(formatCPU(cpu)) · GPU \(formatGPU(gpu))")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+                .minimumScaleFactor(0.85)
                 .monospacedDigit()
         }
         .padding(10)
@@ -153,11 +176,13 @@ struct ProcessExplorerView: View {
                 }
                 .help(group.path)
             }
-            .width(min: 150, ideal: 220)
+            .width(min: 140, ideal: 210)
             TableColumn("Type", value: \.kindLabel) { Text($0.kind.label).foregroundStyle(.secondary) }
-                .width(min: 70, ideal: 90)
-            TableColumn("CPU", value: \.cpu) { Text(Fmt.corePercent($0.cpu)).monospacedDigit() }
-                .width(min: 60, ideal: 70)
+                .width(min: 68, ideal: 86)
+            TableColumn("CPU", value: \.cpu) { Text(formatCPU($0.cpu)).monospacedDigit() }
+                .width(min: 62, ideal: 74)
+            TableColumn("GPU", value: \.gpu) { Text(formatGPU($0.gpu)).monospacedDigit() }
+                .width(min: 62, ideal: 74)
             TableColumn("Memory", value: \.memory) { Text(Fmt.bytes($0.memory)).monospacedDigit() }
                 .width(min: 60, ideal: 75)
             TableColumn("Proc.", value: \.processCount) { Text("\($0.processCount)").monospacedDigit() }
@@ -165,7 +190,7 @@ struct ProcessExplorerView: View {
             TableColumn("Running For", value: \.age) { group in
                 Text(group.startedAt.map { Fmt.uptime(Date.now.timeIntervalSince($0)) } ?? "—").monospacedDigit()
             }
-            .width(min: 60, ideal: 80)
+            .width(min: 60, ideal: 78)
         }
         .overlay {
             if !monitor.processGroups.isEmpty, rows.isEmpty {
@@ -203,6 +228,7 @@ struct ProcessGroupDetail: View {
     let processes: [pid_t: ProcessUsage]
     let monitor: SystemMonitor
     @State private var selectedPID: pid_t?
+    @State private var cachedArguments: (pid: pid_t, values: [String])?
     @State private var pending: PendingAction?
     @State private var feedback: String?
 
@@ -230,13 +256,31 @@ struct ProcessGroupDetail: View {
             stats
             trends
             Divider()
-            Text("Processes (\(group.processes.count))").font(.callout.weight(.semibold))
+            HStack(spacing: 8) {
+                Text("Processes (\(group.processes.count))").font(.callout.weight(.semibold))
+                Spacer(minLength: 4)
+                Text("CPU").font(.caption2).foregroundStyle(.tertiary).frame(width: 52, alignment: .trailing)
+                Text("GPU").font(.caption2).foregroundStyle(.tertiary).frame(width: 52, alignment: .trailing)
+                Text("Memory").font(.caption2).foregroundStyle(.tertiary).frame(width: 58, alignment: .trailing)
+            }
             List(group.processes.prefix(300), selection: $selectedPID) { process in
+                let scaledGPU = monitor.percentScale.processGPU(process.gpu, cores: monitor.chip.gpuCores)
                 HStack(spacing: 8) {
                     Text(process.name).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 6)
-                    Text(Fmt.corePercent(process.cpu)).monospacedDigit().foregroundStyle(.secondary)
-                    Text(Fmt.bytes(process.memory)).monospacedDigit().frame(width: 62, alignment: .trailing)
+                    Text(formatCPU(process.cpu))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .frame(width: 52, alignment: .trailing)
+                    Text(scaledGPU >= 0.05 ? Fmt.corePercent(scaledGPU) : "—")
+                        .monospacedDigit()
+                        .foregroundStyle(scaledGPU >= 0.05 ? .secondary : .tertiary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .frame(width: 52, alignment: .trailing)
+                    Text(Fmt.bytes(process.memory)).monospacedDigit().frame(width: 58, alignment: .trailing)
                 }
                 .font(.caption)
                 .tag(process.id)
@@ -257,6 +301,17 @@ struct ProcessGroupDetail: View {
             }
         }
         .padding(14)
+        .task(id: selectedProcess?.id) {
+            guard let process = selectedProcess, process.uid == getuid() else {
+                cachedArguments = nil
+                return
+            }
+            if cachedArguments?.pid != process.id {
+                let pid = process.id
+                let args = await Task.detached(priority: .userInitiated) { LibProc.arguments(of: pid) }.value
+                cachedArguments = (pid, args)
+            }
+        }
         .confirmationDialog(confirmationTitle, isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
                             presenting: pending) { action in
             Button(confirmationButton(action), role: .destructive) { perform(action) }
@@ -306,12 +361,17 @@ struct ProcessGroupDetail: View {
     }
 
     private var stats: some View {
-        Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 4) {
+        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
             GridRow {
-                statLabel("CPU"); statLabel(String(localized: "Memory")); statLabel(String(localized: "Processes")); statLabel(String(localized: "Running For"))
+                statLabel("CPU")
+                statLabel("GPU")
+                statLabel(String(localized: "Memory"))
+                statLabel(String(localized: "Proc."))
+                statLabel(String(localized: "Running For"))
             }
             GridRow {
-                statValue(Fmt.corePercent(group.cpu))
+                statValue(formatCPU(group.cpu))
+                statValue(formatGPU(group.gpu))
                 statValue(Fmt.bytes(group.memory))
                 statValue("\(group.processes.count)")
                 statValue(group.startedAt.map { Fmt.uptime(Date.now.timeIntervalSince($0)) } ?? "—")
@@ -320,19 +380,29 @@ struct ProcessGroupDetail: View {
         }
     }
 
+    private func formatCPU(_ raw: Double) -> String {
+        Fmt.corePercent(monitor.percentScale.processCPU(raw, cores: monitor.chip.cpuCores))
+    }
+
+    private func formatGPU(_ raw: Double) -> String {
+        Fmt.corePercent(monitor.percentScale.processGPU(raw, cores: monitor.chip.gpuCores))
+    }
+
     private func statLabel(_ text: String) -> some View {
-        Text(text).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+        Text(text).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
     }
 
     private func statValue(_ text: String) -> some View {
-        Text(text).font(.callout.weight(.semibold)).monospacedDigit()
+        Text(text).font(.callout.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.85)
     }
 
     private var trends: some View {
         let memoryPeak = Double(trend.memory.max() ?? 0)
-        return HStack(spacing: 12) {
+        return HStack(spacing: 8) {
             trendChart("CPU", values: trend.cpu.map { $0 / max(100, trend.cpu.max() ?? 0) }, color: .blue,
-                       peak: trend.cpu.max().map(Fmt.corePercent))
+                       peak: trend.cpu.max().map(formatCPU))
+            trendChart("GPU", values: trend.gpu.map { $0 / max(100, trend.gpu.max() ?? 0) }, color: .teal,
+                       peak: trend.gpu.max().map(formatGPU))
             trendChart(String(localized: "Memory"), values: trend.memory.map { memoryPeak > 0 ? Double($0) / memoryPeak : 0 }, color: .purple,
                        peak: trend.memory.max().map(Fmt.bytes))
         }
@@ -340,10 +410,17 @@ struct ProcessGroupDetail: View {
 
     private func trendChart(_ title: String, values: [Double], color: Color, peak: String?) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            HStack {
-                Text(title).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                Spacer(minLength: 4)
-                if let peak { Text("max \(peak)").font(.caption2).foregroundStyle(.secondary).monospacedDigit() }
+            HStack(spacing: 2) {
+                Text(title).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
+                Spacer(minLength: 2)
+                if let peak {
+                    Text("max \(peak)")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
             }
             Sparkline(values: values, capacity: ProcessTrend.length, color: color)
                 .frame(height: 34)
@@ -356,7 +433,7 @@ struct ProcessGroupDetail: View {
 
     private func processDetail(_ process: ProcessUsage) -> some View {
         let ownedByMe = process.uid == getuid()
-        let arguments = ownedByMe ? LibProc.arguments(of: process.id) : []
+        let arguments = cachedArguments?.pid == process.id ? cachedArguments?.values ?? [] : []
         return VStack(alignment: .leading, spacing: 6) {
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 3) {
                 detailRow("PID", "\(process.id)")
